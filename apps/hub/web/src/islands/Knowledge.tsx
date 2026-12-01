@@ -236,6 +236,7 @@ export default function Knowledge() {
             <span>文件（.txt / .md；PDF 暂不支持）</span>
             <input
               type="file"
+              aria-label="选择知识库文档"
               accept=".txt,.md,.markdown,text/plain,text/markdown"
               onChange={(e) => void onFile(e.target.files?.[0])}
             />

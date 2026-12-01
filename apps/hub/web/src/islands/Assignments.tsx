@@ -339,6 +339,7 @@ export default function Assignments() {
       <div className="toolbar">
         <select
           key={selectKey}
+          aria-label="当前项目"
           value={activeProject}
           onChange={(e) => onProjectChange(e.target.value)}
         >
@@ -440,6 +441,7 @@ export default function Assignments() {
                           <div className="mini-field">
                             <span>日预算(微美元)</span>
                             <input
+                              aria-label="日预算（微美元）"
                               value={e.budget}
                               inputMode="numeric"
                               onChange={(ev) =>

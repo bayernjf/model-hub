@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Loader2,
@@ -307,8 +307,12 @@ export default function Models() {
             </button>
           ))}
         </div>
-        <button className="btn btn--primary" onClick={() => setShowDrawer(true)}>
-          <Plus size={14} /> 从清单添加
+        <button
+          className="btn btn--primary"
+          onClick={() => setShowDrawer(true)}
+          aria-haspopup="dialog"
+        >
+          <Plus size={14} aria-hidden="true" /> 从清单添加
         </button>
       </div>
 
@@ -431,6 +435,52 @@ function ImportDrawer({
   const [selected, setSelected] = useState<Record<string, Set<string>>>({});
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const bodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeRef.current?.focus();
+
+    const focusables = () => {
+      const root = drawerRef.current;
+      if (!root) return [];
+      return Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const list = focusables();
+      if (list.length === 0) return;
+      const first = list[0]!;
+      const last = list[list.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = bodyOverflow;
+      opener?.focus();
+    };
+  }, []);
 
   const preset = presets.find((p) => p.id === activePreset);
   // The provider created from this preset, if any.
@@ -479,12 +529,28 @@ function ImportDrawer({
   };
 
   return (
-    <div className="drawer-backdrop">
-      <div className="drawer">
+    <div
+      className="drawer-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="drawer"
+        ref={drawerRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-drawer-title"
+      >
         <div className="drawer-head">
-          <h3>从清单添加</h3>
-          <button className="btn btn--ghost" onClick={onClose}>
-            <X size={16} />
+          <h3 id="import-drawer-title">从清单添加</h3>
+          <button
+            ref={closeRef}
+            className="btn btn--ghost"
+            onClick={onClose}
+            aria-label="关闭导入抽屉"
+          >
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
         <div className="drawer-body">
@@ -513,7 +579,7 @@ function ImportDrawer({
             ))}
           </div>
         </div>
-        {error && <div className="error">{error}</div>}
+        {error && <div className="error" role="alert">{error}</div>}
         <div className="drawer-foot">
           <button className="btn btn--ghost" onClick={onClose}>取消</button>
           <button
@@ -521,7 +587,7 @@ function ImportDrawer({
             disabled={importing}
             onClick={doImport}
           >
-            {importing ? <Loader2 size={14} className="spin" /> : '导入所选'}
+            {importing ? <Loader2 size={14} className="spin" aria-hidden="true" /> : '导入所选'}
           </button>
         </div>
       </div>

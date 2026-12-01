@@ -37,6 +37,7 @@
 html, body {
   margin: 0;
   min-height: 100vh;
+  overflow-x: hidden;
   background: var(--steel-950);
   color: var(--ink);
   font-family: var(--sans);
@@ -76,7 +77,7 @@ code, .mono { font-family: var(--mono); }
 .tag {
   display: inline-block;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--steel-500);
@@ -124,7 +125,7 @@ input, select, textarea {
 .drawer { background: var(--steel-850); border: var(--hair); border-radius: 10px; width: 720px; max-width: 92vw; max-height: 84vh; display: flex; flex-direction: column; }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: var(--hair); }
 .drawer-head h3 { margin: 0; }
-.drawer-body { display: grid; grid-template-columns: 200px 1fr; overflow: hidden; }
+.drawer-body { display: grid; grid-template-columns: 200px 1fr; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .drawer-groups { border-right: var(--hair); padding: 10px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
 .group-item { text-align: left; padding: 8px 10px; border-radius: 6px; background: transparent; border: none; color: var(--ink-dim); cursor: pointer; }
 .group-item:hover { background: var(--steel-700); }
@@ -166,7 +167,7 @@ input, select, textarea {
 .assign-head { display: flex; align-items: center; gap: 10px; }
 .assign-fields { display: flex; gap: 12px; flex-wrap: wrap; margin: 10px 0 4px 26px; }
 .mini-field { display: flex; flex-direction: column; gap: 4px; }
-.mini-field span { font-size: 11px; color: var(--ink-faint); }
+.mini-field span { font-size: 12px; color: var(--ink-faint); }
 .mini-field input, .mini-field select { padding: 6px 8px; font-size: 12px; }
 
 /* Provider key pool (multi-key quota failover) */
@@ -208,6 +209,35 @@ input, select, textarea {
 .async-state--error .async-state__icon { color: var(--alert); }
 .async-state--error .async-state__text { color: var(--alert); }
 .async-state__retry { margin-top: 2px; }
-.mini-hint { font-size: 11px; color: var(--ink-faint); }
+.mini-hint { font-size: 12px; color: var(--ink-faint); }
 .add-alias { margin: 8px 0 0 26px; }
 
+
+/* Shared interaction states (MH-04, MH-06) */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--data);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .spin { animation: none; }
+}
+@media (max-width: 640px) {
+  .drawer-body { display: flex; flex-direction: column; overflow: hidden; }
+  .drawer-models { min-height: 0; }
+  .drawer-groups {
+    flex-direction: row;
+    flex: 0 0 auto;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: var(--hair);
+  }
+  .group-item { white-space: nowrap; min-height: 44px; }
+  .btn, .icon-btn { min-height: 44px; }
+  .icon-btn { width: 44px; height: 44px; }
+}
