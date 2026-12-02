@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import type { ProjectRepository } from '../repositories/projects.js';
@@ -21,12 +22,16 @@ import {
   UsageReportSchema,
   firstZodIssue,
 } from '../reporting-schemas.js';
+import { signServiceCredential } from '../crypto/jwt.js';
+import type { ServiceCredentialRepository } from '../repositories/service-credentials.js';
 
 function bearerToken(c: Context): string | null {
   const auth = c.req.header('Authorization');
   if (!auth?.startsWith('Bearer ')) return null;
   return auth.slice('Bearer '.length).trim();
 }
+
+const SERVICE_CREDENTIAL_TTL_SECONDS = 900;
 
 export interface PubDeps {
   projectRepo: ProjectRepository;
@@ -40,6 +45,8 @@ export interface PubDeps {
   projection: ProjectionService;
   revision: RevisionService;
   providerKeyRepo?: ProviderKeyRepository;
+  serviceCredentialRepo: ServiceCredentialRepository;
+  serviceIdentitySigningKey?: string;
 }
 
 export function pubRoutes(deps: PubDeps): Hono {
@@ -55,6 +62,8 @@ export function pubRoutes(deps: PubDeps): Hono {
     projection,
     revision,
     providerKeyRepo,
+    serviceCredentialRepo,
+    serviceIdentitySigningKey,
   } = deps;
   const routes = new Hono();
 
@@ -333,6 +342,53 @@ export function pubRoutes(deps: PubDeps): Hono {
       providerKeyRepo.recover(keyId);
     }
     return c.json({ accepted: true });
+  });
+
+  // Service-identity credential pull. A caller authenticates with its project
+  // token once, then receives a short-lived JWT (HS256) it presents to the
+  // audience services. The JWT is minted on demand and never persisted.
+  routes.get('/pub/v1/service-credentials', (c) => {
+    const token = bearerToken(c);
+    if (!token) return c.json({ error: { code: 'unauthorized' } }, 401);
+    const auth = projectRepo.authenticateToken(token);
+    if (!auth) return c.json({ error: { code: 'unauthorized' } }, 401);
+
+    if (!serviceIdentitySigningKey) {
+      return c.json(
+        {
+          error: {
+            code: 'service_unavailable',
+            message: 'service identity signing is not configured',
+          },
+        },
+        503,
+      );
+    }
+
+    const grants = serviceCredentialRepo.listEnabledByProject(auth.project.id);
+    if (grants.length === 0) {
+      return c.json({ credential: null, expires_in: null, grants: [] }, 200);
+    }
+
+    const aud = [...new Set(grants.map((g) => g.audience))];
+    const scope = [...new Set(grants.flatMap((g) => g.scopes))];
+    const iat = Math.floor(Date.now() / 1000);
+    const credential = signServiceCredential(serviceIdentitySigningKey, {
+      iss: 'model-hub',
+      sub: auth.project.slug,
+      aud,
+      scope,
+      iat,
+      exp: iat + SERVICE_CREDENTIAL_TTL_SECONDS,
+      jti: randomUUID(),
+    });
+
+    return c.json({
+      credential,
+      expires_in: SERVICE_CREDENTIAL_TTL_SECONDS,
+      issued_at: new Date().toISOString(),
+      grants: grants.map((g) => ({ audience: g.audience, scopes: g.scopes })),
+    });
   });
 
   return routes;
