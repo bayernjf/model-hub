@@ -48,7 +48,7 @@ model-hub 的视觉令牌与异步状态质量高于 commerce-os：`tokens.css` 
 | MH-02 | 已修复 | `ImportDrawer` 改为 `role="dialog"` + `aria-modal="true"` + `aria-labelledby`；打开聚焦关闭按钮，Tab/Shift+Tab 循环，Escape 与遮罩关闭，关闭后焦点归还触发按钮，背景滚动锁定；触发按钮加 `aria-haspopup="dialog"`。 |
 | MH-03 | 已修复 | ≤1024 断点 `.btn`、`.icon-btn`、`.nav-item` 最小高度 44px；≤640 `.icon-btn` 为 44×44，抽屉分组项 44px。桌面保持紧凑尺寸。 |
 | MH-04 | 已修复 | `tokens.css` 增加全局 `:focus-visible` 2px `--data` 焦点环；`prefers-reduced-motion: reduce` 将动画/过渡压至 0.01ms，`.spin` 停止旋转。 |
-| MH-05 | 部分修复 | 窄屏所有 `.panel` 成为横向滚动容器，表格保留 640px 最小宽度，320/375 页面级无横向滚动。当前表格没有排序交互，因此未添加 `aria-sort`；引入排序时需同步补。 |
+| MH-05 | 已修复 | 窄屏所有 `.panel` 成为横向滚动容器，表格保留 640px 最小宽度，320/375 页面级无横向滚动。模型表补齐排序：名称/厂商/单价三列表头可点，按 asc → desc → 还原 API 顺序循环，`th` 同步输出 `aria-sort`；单价按模态对应单位取数（文本/嵌入 input、图片 per_image、视频 per_second、音频 per_kilo_char），无价行始终置底。排序逻辑抽到 `modelSort.ts` 并由 7 个单测覆盖。 |
 | MH-06 | 已修复 | `.tag`、`.mini-field span`、`.mini-hint` 从 11px 提升到 12px；表格与关键字段维持 12px 以上，状态色保持令牌值。 |
 | MH-07 | 已修复 | 登录卡改为 `width:min(360px,100%)`，外层 16px 内边距；320 视口卡片 288px，无溢出。 |
 | MH-08 | 已修复 | 导航当前项输出 `aria-current="page"`。 |
@@ -56,3 +56,13 @@ model-hub 的视觉令牌与异步状态质量高于 commerce-os：`tokens.css` 
 补充修复：`ConsoleLayout` 增加“跳到主要内容”跳转链接与 `main id`；Assignments 的项目选择、日预算输入，以及 Knowledge 的文件输入补齐可访问名称，消除非评审页面已有的 axe 违规。
 
 验收证据：`check:tokens` 通过；`npm run typecheck` 0 error；`npm run lint` 通过；`npm test` 49 文件 425 测试通过；`npm run build -w @model-hub/web` 通过。Playwright 1280×900、1024×768、375×812：抽屉 dialog/labelledby 成立、10 个可聚焦项 Tab 循环不逃逸、Escape 关闭且焦点回触发按钮，页面 `scrollWidth` 等于视口；320 登录页无横向滚动。axe WCAG 2A/AA 在 `/providers`、`/models`、`/projects`、`/assignments`、`/knowledge`、`/costs`、`/billing` 均为 0 violations。
+
+## MH-05 排序补口（2026-12-02 第四轮）
+
+- `Models.tsx` 的名称、厂商、单价三列表头改为按钮，点击循环 `asc → desc → 不排序`；不排序时保持接口原顺序，`aria-sort` 分别为 `ascending`/`descending`/`none`。
+- 排序实现抽到 `apps/hub/web/src/islands/modelSort.ts`，覆盖名称/厂商（按显示名，不是 id）、单价（按模态单位取值，缺失价置底）与状态机；`apps/hub/web/test/model-sort.test.ts` 7 例。
+- `tokens.css` 增加 `.th-sort` 样式，保留表头字号、字重与 `:focus-visible` 焦点环；未改设计令牌块，`check:tokens` 通过。
+- 验证：
+  - `npm run typecheck`：31 文件 0 error / 0 warning；`npm run lint` 通过；`npm test` 50 文件 / 432 测试通过；`npm run build -w @model-hub/web` 通过。
+  - Playwright（隔离 dev 实例 127.0.0.1:8792，数据为线上卷快照）：9 行模型，名称列点击三次依次 `none → ascending → descending → none` 且第三次恢复原始顺序；单价列 `ascending` 后无价行置底；无 pageerror。
+  - axe WCAG 2A/AA：1280 与 375 均 0 violations；375 视口 `scrollWidth = innerWidth = 375`。
