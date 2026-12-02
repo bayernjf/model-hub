@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   CheckCircle2,
   Loader2,
   Plus,
@@ -8,6 +11,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, apiJson, errorText } from './api';
 import AsyncState from './AsyncState';
+import { nextSort, sortModels, type SortKey, type SortState } from './modelSort';
 import type {
   ModelView,
   Provider,
@@ -111,6 +115,7 @@ export default function Models() {
   const [presets, setPresets] = useState<PresetProvider[]>([]);
   const [filter, setFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<SortState>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -266,6 +271,17 @@ export default function Models() {
     return hay.includes(q);
   });
 
+  const toggleSort = (key: SortKey) => setSort((prev) => nextSort(prev, key));
+  const ariaSort = (key: SortKey): 'ascending' | 'descending' | 'none' =>
+    sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none';
+  const SortIcon = ({ column }: { column: SortKey }) => {
+    if (sort?.key !== column) return <ArrowUpDown size={12} aria-hidden="true" />;
+    return sort.dir === 'asc'
+      ? <ArrowUp size={12} aria-hidden="true" />
+      : <ArrowDown size={12} aria-hidden="true" />;
+  };
+  const sorted = sortModels(filtered, sort, providerName);
+
   if (loadError) {
     return (
       <div className="panel stack">
@@ -340,10 +356,22 @@ export default function Models() {
         <table>
           <thead>
             <tr>
-              <th>名称</th>
-              <th>厂商</th>
+              <th aria-sort={ariaSort('name')}>
+                <button type="button" className="th-sort" onClick={() => toggleSort('name')}>
+                  名称 <SortIcon column="name" />
+                </button>
+              </th>
+              <th aria-sort={ariaSort('provider')}>
+                <button type="button" className="th-sort" onClick={() => toggleSort('provider')}>
+                  厂商 <SortIcon column="provider" />
+                </button>
+              </th>
               <th>模态</th>
-              <th>单价</th>
+              <th aria-sort={ariaSort('price')}>
+                <button type="button" className="th-sort" onClick={() => toggleSort('price')}>
+                  单价 <SortIcon column="price" />
+                </button>
+              </th>
               <th>启用</th>
               <th>分配</th>
               <th>L2 状态</th>
@@ -351,7 +379,7 @@ export default function Models() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((m) => {
+            {sorted.map((m) => {
               const assigned = assignCounts[m.id] ?? 0;
               return (
                 <tr key={m.id}>

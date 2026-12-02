@@ -241,3 +241,21 @@ input, select, textarea {
   .btn, .icon-btn { min-height: 44px; }
   .icon-btn { width: 44px; height: 44px; }
 }
+
+/* Sortable table headers (Models): the whole label is the control. */
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.th-sort:hover { color: var(--ink); }
+.th-sort:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
