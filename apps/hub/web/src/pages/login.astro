@@ -54,9 +54,9 @@ import { APP_TITLE } from '../consts';
       });
     </script>
     <style>
-      .login-wrap { min-height: 100vh; display: grid; place-items: center;
+      .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 16px;
         background: radial-gradient(circle at 50% 20%, var(--steel-800), var(--steel-950) 70%); }
-      .login-card { width: 360px; display: flex; flex-direction: column; gap: 12px; }
+      .login-card { width: min(360px, 100%); display: flex; flex-direction: column; gap: 12px; }
       .brand { font-family: var(--mono); font-weight: 700; color: var(--data); }
       .brand-mark { color: var(--power); }
       .login-card h1 { font-size: 15px; margin: 0 0 8px; color: var(--ink-dim); font-weight: 500; }

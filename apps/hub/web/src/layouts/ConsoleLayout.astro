@@ -16,6 +16,7 @@ const currentPath = Astro.url.pathname;
     <title>{title} · {APP_TITLE}</title>
   </head>
   <body>
+    <a class="skip-link" href="#main-content">跳到主要内容</a>
     <div class="shell">
       <aside class="sidebar">
         <div class="brand">
@@ -27,6 +28,7 @@ const currentPath = Astro.url.pathname;
             <a
               class:list={['nav-item', { active: currentPath.startsWith(item.href) }]}
               href={item.href}
+              aria-current={currentPath.startsWith(item.href) ? 'page' : undefined}
             >
               {item.label}
             </a>
@@ -39,7 +41,7 @@ const currentPath = Astro.url.pathname;
           <button class="btn btn--ghost" id="logout-btn">退出</button>
         </div>
       </aside>
-      <main class="content">
+      <main class="content" id="main-content">
         <header class="page-head">
           <h1>{title}</h1>
         </header>
@@ -54,7 +56,20 @@ const currentPath = Astro.url.pathname;
       });
     </script>
     <style>
-      .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+      .skip-link {
+        position: absolute;
+        left: 12px;
+        top: -48px;
+        z-index: 100;
+        padding: 10px 14px;
+        border-radius: 6px;
+        background: var(--power);
+        color: var(--steel-950);
+        font-weight: 600;
+        transition: top 0.15s ease;
+      }
+      .skip-link:focus { top: 12px; }
+      .shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
       .sidebar {
         background: var(--steel-900);
         border-right: var(--hair);
@@ -79,8 +94,43 @@ const currentPath = Astro.url.pathname;
       .sidebar-foot { margin-top: auto; padding-top: 12px; border-top: var(--hair); }
       .user { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 10px; }
       .user-name { font-family: var(--mono); font-size: 13px; }
-      .content { padding: 22px 28px; max-width: 1280px; }
+      .content { padding: 22px 28px; max-width: 1280px; min-width: 0; width: 100%; }
       .page-head h1 { font-size: 18px; margin: 0 0 18px; font-weight: 600; }
+      .panel { min-width: 0; }
+
+      @media (max-width: 1024px) {
+        .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; align-content: start; }
+        .sidebar {
+          position: sticky;
+          top: 0;
+          z-index: 20;
+          flex-direction: row;
+          flex-wrap: nowrap;
+          align-items: center;
+          gap: 8px;
+          padding: 8px 12px;
+          border-right: 0;
+          border-bottom: var(--hair);
+          overflow-x: auto;
+        }
+        .brand { flex: 0 0 auto; padding: 0; }
+        .sidebar nav { display: flex; flex: 1 1 auto; gap: 4px; overflow-x: auto; }
+        .nav-item { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 44px; padding: 8px 10px; white-space: nowrap; }
+        .sidebar-foot { flex: 0 0 auto; margin-top: 0; padding-top: 0; border-top: 0; }
+        .sidebar-foot .user { display: none; }
+        .sidebar-foot .btn { min-height: 44px; }
+        .content { padding: 18px 16px; max-width: none; }
+        .panel { overflow-x: auto; }
+        .panel table { min-width: 640px; }
+        .btn { min-height: 44px; }
+        .icon-btn { width: 44px; height: 44px; }
+      }
+
+      @media (max-width: 480px) {
+        .content { padding: 14px 12px; }
+        .brand-text { font-size: 13px; }
+        .page-head h1 { font-size: 17px; }
+      }
     </style>
   </body>
 </html>

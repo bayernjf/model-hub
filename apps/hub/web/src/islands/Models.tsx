@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   CheckCircle2,
   Loader2,
   Plus,
@@ -8,6 +11,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, apiJson, errorText } from './api';
 import AsyncState from './AsyncState';
+import { nextSort, sortModels, type SortKey, type SortState } from './modelSort';
 import type {
   ModelView,
   Provider,
@@ -111,6 +115,7 @@ export default function Models() {
   const [presets, setPresets] = useState<PresetProvider[]>([]);
   const [filter, setFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<SortState>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -266,6 +271,17 @@ export default function Models() {
     return hay.includes(q);
   });
 
+  const toggleSort = (key: SortKey) => setSort((prev) => nextSort(prev, key));
+  const ariaSort = (key: SortKey): 'ascending' | 'descending' | 'none' =>
+    sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none';
+  const SortIcon = ({ column }: { column: SortKey }) => {
+    if (sort?.key !== column) return <ArrowUpDown size={12} aria-hidden="true" />;
+    return sort.dir === 'asc'
+      ? <ArrowUp size={12} aria-hidden="true" />
+      : <ArrowDown size={12} aria-hidden="true" />;
+  };
+  const sorted = sortModels(filtered, sort, providerName);
+
   if (loadError) {
     return (
       <div className="panel stack">
@@ -307,8 +323,12 @@ export default function Models() {
             </button>
           ))}
         </div>
-        <button className="btn btn--primary" onClick={() => setShowDrawer(true)}>
-          <Plus size={14} /> 从清单添加
+        <button
+          className="btn btn--primary"
+          onClick={() => setShowDrawer(true)}
+          aria-haspopup="dialog"
+        >
+          <Plus size={14} aria-hidden="true" /> 从清单添加
         </button>
       </div>
 
@@ -336,10 +356,22 @@ export default function Models() {
         <table>
           <thead>
             <tr>
-              <th>名称</th>
-              <th>厂商</th>
+              <th aria-sort={ariaSort('name')}>
+                <button type="button" className="th-sort" onClick={() => toggleSort('name')}>
+                  名称 <SortIcon column="name" />
+                </button>
+              </th>
+              <th aria-sort={ariaSort('provider')}>
+                <button type="button" className="th-sort" onClick={() => toggleSort('provider')}>
+                  厂商 <SortIcon column="provider" />
+                </button>
+              </th>
               <th>模态</th>
-              <th>单价</th>
+              <th aria-sort={ariaSort('price')}>
+                <button type="button" className="th-sort" onClick={() => toggleSort('price')}>
+                  单价 <SortIcon column="price" />
+                </button>
+              </th>
               <th>启用</th>
               <th>分配</th>
               <th>L2 状态</th>
@@ -347,7 +379,7 @@ export default function Models() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((m) => {
+            {sorted.map((m) => {
               const assigned = assignCounts[m.id] ?? 0;
               return (
                 <tr key={m.id}>
@@ -431,6 +463,52 @@ function ImportDrawer({
   const [selected, setSelected] = useState<Record<string, Set<string>>>({});
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const bodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeRef.current?.focus();
+
+    const focusables = () => {
+      const root = drawerRef.current;
+      if (!root) return [];
+      return Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const list = focusables();
+      if (list.length === 0) return;
+      const first = list[0]!;
+      const last = list[list.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = bodyOverflow;
+      opener?.focus();
+    };
+  }, []);
 
   const preset = presets.find((p) => p.id === activePreset);
   // The provider created from this preset, if any.
@@ -479,12 +557,28 @@ function ImportDrawer({
   };
 
   return (
-    <div className="drawer-backdrop">
-      <div className="drawer">
+    <div
+      className="drawer-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="drawer"
+        ref={drawerRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-drawer-title"
+      >
         <div className="drawer-head">
-          <h3>从清单添加</h3>
-          <button className="btn btn--ghost" onClick={onClose}>
-            <X size={16} />
+          <h3 id="import-drawer-title">从清单添加</h3>
+          <button
+            ref={closeRef}
+            className="btn btn--ghost"
+            onClick={onClose}
+            aria-label="关闭导入抽屉"
+          >
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
         <div className="drawer-body">
@@ -513,7 +607,7 @@ function ImportDrawer({
             ))}
           </div>
         </div>
-        {error && <div className="error">{error}</div>}
+        {error && <div className="error" role="alert">{error}</div>}
         <div className="drawer-foot">
           <button className="btn btn--ghost" onClick={onClose}>取消</button>
           <button
@@ -521,7 +615,7 @@ function ImportDrawer({
             disabled={importing}
             onClick={doImport}
           >
-            {importing ? <Loader2 size={14} className="spin" /> : '导入所选'}
+            {importing ? <Loader2 size={14} className="spin" aria-hidden="true" /> : '导入所选'}
           </button>
         </div>
       </div>
