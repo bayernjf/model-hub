@@ -173,3 +173,67 @@ export function validateProjectCreate(body: unknown): ValidatedProjectCreate {
 export function validateProjectUpdate(body: unknown): Record<string, unknown> {
   return validateProjectFields(asRecord(body), true);
 }
+
+export interface ValidatedServiceCredentialCreate {
+  audience: string;
+  scopes: string[];
+}
+
+export interface ValidatedServiceCredentialUpdate {
+  scopes?: string[];
+}
+
+// A serviceId is a project slug (service identity reuses the project registry).
+// A scope is service:domain:action, with "*" allowed only in the action slot.
+const SERVICE_ID_RE = /^[a-z0-9][a-z0-9_-]*$/;
+const SCOPE_RE =
+  /^[a-z0-9][a-z0-9_-]*:[a-z0-9][a-z0-9_-]*:(?:[a-z0-9][a-z0-9_-]*|\*)$/;
+
+function validateScopes(
+  body: Record<string, unknown>,
+  audience: string,
+): string[] {
+  const raw = body.scopes;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new ValidationError('scopes', 'scopes must be a non-empty array');
+  }
+  const scopes: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string' || !SCOPE_RE.test(item)) {
+      throw new ValidationError(
+        'scopes',
+        'each scope must match service:domain:action',
+      );
+    }
+    // The service segment must equal the audience so a grant cannot reach
+    // services it was never issued for.
+    if (!item.startsWith(`${audience}:`)) {
+      throw new ValidationError('scopes', 'each scope must target the audience');
+    }
+    scopes.push(item);
+  }
+  return scopes;
+}
+
+export function validateServiceCredentialCreate(
+  body: unknown,
+): ValidatedServiceCredentialCreate {
+  const record = asRecord(body);
+  const audience = requiredString(record, 'audience', 64);
+  if (!SERVICE_ID_RE.test(audience)) {
+    throw new ValidationError(
+      'audience',
+      'audience must be lowercase letters, digits, _ or -',
+    );
+  }
+  return { audience, scopes: validateScopes(record, audience) };
+}
+
+export function validateServiceCredentialUpdate(
+  body: unknown,
+  audience: string,
+): ValidatedServiceCredentialUpdate {
+  const record = asRecord(body);
+  if (record.scopes === undefined) return {};
+  return { scopes: validateScopes(record, audience) };
+}

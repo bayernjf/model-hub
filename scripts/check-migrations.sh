@@ -24,6 +24,7 @@ expected_tables=(
   budget_alerts
   model_test_results
   billing_periods
+  service_credentials
 )
 
 fail=0

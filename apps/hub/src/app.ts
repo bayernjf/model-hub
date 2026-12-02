@@ -5,6 +5,7 @@ import type { HubConfig } from './config.js';
 import { ProviderRepository } from './repositories/providers.js';
 import { ProviderKeyRepository } from './repositories/provider-keys.js';
 import { ProjectRepository } from './repositories/projects.js';
+import { ServiceCredentialRepository } from './repositories/service-credentials.js';
 import { ModelRepository } from './repositories/models.js';
 import { AssignmentRepository } from './repositories/assignments.js';
 import { BillingPeriodRepository } from './repositories/billing-periods.js';
@@ -25,6 +26,7 @@ import { metricsRoutes } from './routes/metrics.js';
 import { providerRoutes } from './routes/admin/providers.js';
 import { providerKeyRoutes } from './routes/admin/provider-keys.js';
 import { projectRoutes } from './routes/admin/projects.js';
+import { serviceCredentialRoutes } from './routes/admin/service-credentials.js';
 import { modelRoutes } from './routes/admin/models.js';
 import { assignmentRoutes } from './routes/admin/assignments.js';
 import { adminHealthRoutes } from './routes/admin/health.js';
@@ -58,6 +60,7 @@ export function createApp(
   const providerRepo = new ProviderRepository(db, keyRing);
   const providerKeyRepo = new ProviderKeyRepository(db, keyRing);
   const projectRepo = new ProjectRepository(db);
+  const serviceCredentialRepo = new ServiceCredentialRepository(db);
   const modelRepo = new ModelRepository(db);
   const assignmentRepo = new AssignmentRepository(db);
   // Connection tests: 20 per hour per IP.
@@ -96,6 +99,10 @@ export function createApp(
     providerKeyRoutes(config, db, providerRepo, providerKeyRepo, revision),
   );
   app.route('/api/admin/projects', projectRoutes(config, db, projectRepo));
+  app.route(
+    '/api/admin/projects/:projectId/service-credentials',
+    serviceCredentialRoutes(config, db, projectRepo, serviceCredentialRepo),
+  );
   app.route(
     '/api/admin',
     modelRoutes(
@@ -147,6 +154,10 @@ export function createApp(
       projection,
       revision,
       providerKeyRepo,
+      serviceCredentialRepo,
+      ...(config.serviceIdentitySigningKey
+        ? { serviceIdentitySigningKey: config.serviceIdentitySigningKey }
+        : {}),
     }),
   );
   // Project-facing knowledge API. Must live under /api so isBackendPath()

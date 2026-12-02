@@ -57,6 +57,9 @@ export interface HubConfig {
    * (x-hub-signature header). Optional; strongly recommended whenever the
    * URL is set. */
   budgetWebhookSecret?: string;
+  /** Symmetric HS256 key used to sign service-identity JWTs. Unset means
+   * service-credential issuance and pull endpoints return 503. */
+  serviceIdentitySigningKey?: string;
 }
 
 const DEFAULT_PORT = 8791;
@@ -148,6 +151,12 @@ export function loadConfig(
   const port = parsePort(env.HUB_PORT);
   const host = parseHost(env.HUB_HOST);
   const dataDir = env.HUB_DATA_DIR || DEFAULT_DATA_DIR;
+  const serviceIdentitySigningKey = env.SERVICE_IDENTITY_SIGNING_KEY?.trim();
+  if (serviceIdentitySigningKey && serviceIdentitySigningKey.length < 32) {
+    throw new ConfigError(
+      'SERVICE_IDENTITY_SIGNING_KEY must be >= 32 chars (use a long random value)',
+    );
+  }
 
   return {
     masterKey,
@@ -181,5 +190,6 @@ export function loadConfig(
     ...(env.HUB_BUDGET_WEBHOOK_SECRET
       ? { budgetWebhookSecret: env.HUB_BUDGET_WEBHOOK_SECRET }
       : {}),
+    ...(serviceIdentitySigningKey ? { serviceIdentitySigningKey } : {}),
   };
 }
