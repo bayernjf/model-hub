@@ -3,14 +3,14 @@
 ## 待办登记（标准）
 
 > 本段是本产品唯一活跃待办入口；详细背景见下方原有章节。完成一项改 `[x]`，并在“最近变更 / Recently shipped”留证据。
-> 最近同步：2026-11-25
+> 最近同步：2026-12-03
 
 <!-- tier0:todos v1 -->
 | id | title | status | priority | owner | next | evidence | updated |
 |---|---|---|---|---|---|---|---|
 | MH-01 | pricing 真实单价 | done | p1 | self | 已完成（2026-10-29，火山引擎公开价，commit `37625b2`） | `37625b2` | 2026-11-27 |
 | MH-02 | 视频 L2 per-provider 方言适配 | blocked | p1 | self | 提交 body 方言已适配（create_body/seconds_field/omit_duration）；Agnes 真实生成复测仍被 `video_queue_full` 阻塞（2026-11-27 复测：HTTP 503，request id `20261127101227557086183qZZwj2Hl`，未计费）。待平台队列恢复后 deep 复测 | `docs/video-integration.md` | 2026-11-27 |
-| MH-03 | W7-5 生产宿主机部署 | open | p2 | self | 按云服务器方案部署并跑 healthz + 备份 | `DEPLOYMENT.md` | 2026-11-25 |
+| MH-03 | W7-5 生产宿主机部署 | planned | p3 | self | 后置：按云服务器方案部署并跑 healthz + 备份；本地 MVP 不依赖 | `DEPLOYMENT.md` | 2026-12-03 |
 | MH-04 | zeus Jev 专用决策模型注册 | done | p2 | self | Jev 已下线，zeus 决策后端改用 ark-code-latest 走 hub 主路径，原 Jev 注册无需进行 | `handoff.md` | 2026-11-27 |
 | MH-05 | ASR WebSocket 探测能力 | done | p2 | self | 已完成（2026-11-19，commit `7338606`） | `apps/hub/src/connection-test.ts:395` | 2026-11-25 |
 <!-- /tier0:todos -->
