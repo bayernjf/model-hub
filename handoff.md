@@ -1,4 +1,4 @@
-# model-hub handoff（D 组 M7 收尾，2026-10-28）
+# Handoff — model-hub
 
 ## 待办登记（标准）
 
@@ -36,6 +36,21 @@ ASR 探测实现见 `probeAsrWs`（`apps/hub/src/connection-test.ts:395`），�
 > **2026-11-06 补登：dev → main 已于 2026-11-05 经 PR #14 合并（合并前 CI 全绿）；实测 origin/main 与 origin/dev 内容完全一致（git diff 为空）。**
 
 本文件记录 M7 收尾的工程进展；设计事实仍以 bayjf `docs/tier0/` 文档为准。
+
+
+## 当前状态
+
+Tier 0 模型枢纽本地闭环；当前 blocker 为 `MH-02`（视频 L2 per-provider 方言复测，prod），另有 1 项 planned。
+
+## 文档地图
+
+- 文档入口：`docs/README.md`。
+- 待办入口：本文件 `## 待办登记（标准）`。
+
+## 归档惯例
+
+- 最近 5 条变更保留在本文件；更早记录滚入 `docs/handoff-archive-YYYY-MM-DD.md`。
+- 归档文件冻结只读，不再追加新决策。
 
 ## 2026-11-27 Ark key 归属验证 + Tier 0 业务测试
 

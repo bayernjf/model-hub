@@ -1,0 +1,30 @@
+# model-hub 文档索引
+
+> 本目录是 `model-hub` 的长期文档入口。当前状态与活跃待办以 [`../handoff.md`](../handoff.md) 为准。
+> 全局文档规范：[`../../bayjf/docs/DOC-CONVENTION.md`](../../bayjf/docs/DOC-CONVENTION.md)。
+
+## 先读
+
+- [`../README.md`](../README.md)：项目门面与快速开始。
+- [`../handoff.md`](../handoff.md)：当前状态 + 唯一活跃待办。
+- [`../AGENTS.md`](../AGENTS.md)：AI 工程约束与验证命令。
+
+## 顶层文档
+
+| 文档 | 标题 |
+|---|---|
+| [`backup-restore.md`](backup-restore.md) | 备份与恢复（model-hub） |
+| [`billing-model.md`](billing-model.md) | 账单口径（metering → billing） |
+| [`cost-governance.md`](cost-governance.md) | 成本治理（Cost Governance，PRD F6 / M5） |
+| [`knowledge-api.md`](knowledge-api.md) | Knowledge Base API (F3 / M3) |
+| [`model-management.md`](model-management.md) | 模型管理与激活（model-hub 控制面说明） |
+| [`provider-key-rotation.md`](provider-key-rotation.md) | 多 API Key 轮换（同厂商多套餐）技术设计 |
+| [`ui-ux-review-2026-12-01.md`](ui-ux-review-2026-12-01.md) | model-hub UI/UX 评审（2026-12-01） |
+| [`video-integration.md`](video-integration.md) | model-hub 视频模型接入参考（Agnes Video 2.5 Flash） |
+| [`voice-integration.md`](voice-integration.md) | model-hub 语音模型接入参考（火山方舟 Agent Plan） |
+
+## 子目录
+
+| 目录 | 说明 |
+|---|---|
+| [`reviews/`](reviews/) | 子目录；共 1 个 Markdown 文件 |

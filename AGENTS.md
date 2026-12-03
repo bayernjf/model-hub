@@ -105,3 +105,9 @@ npm run check:all        # typecheck + lint + test + build 串行
 - 未明确授权前不 push；model-kit 以 **Git 标签依赖**（`git+ssh://…#vX.Y.Z`）
   被消费，semver 锁定，不建私有 registry；具体消费坐标、pnpm `path:`
   子目录语法与发布流程见 [RELEASING.md](./RELEASING.md)。
+
+## 全局文档与 Git 规范
+
+- Git 分支、提交、PR：遵循 [`bayjf/docs/GIT-CONVENTION.md`](../bayjf/docs/GIT-CONVENTION.md)。
+- 文档目录、命名、handoff 与归档：遵循 [`bayjf/docs/DOC-CONVENTION.md`](../bayjf/docs/DOC-CONVENTION.md)。
+- 本仓文档入口：[`docs/README.md`](docs/README.md)。
