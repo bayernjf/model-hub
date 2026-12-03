@@ -1,19 +1,21 @@
-# model-hub handoff（D 组 M7 收尾，2026-10-28）
+# Handoff — model-hub
 
 ## 待办登记（标准）
 
 > 本段是本产品唯一活跃待办入口；详细背景见下方原有章节。完成一项改 `[x]`，并在“最近变更 / Recently shipped”留证据。
-> 最近同步：2026-11-25
+> 最近同步：2026-12-03
 
 <!-- tier0:todos v1 -->
 | id | title | status | priority | owner | next | evidence | updated |
 |---|---|---|---|---|---|---|---|
 | MH-01 | pricing 真实单价 | done | p1 | self | 已完成（2026-10-29，火山引擎公开价，commit `37625b2`） | `37625b2` | 2026-11-27 |
 | MH-02 | 视频 L2 per-provider 方言适配 | blocked | p1 | self | 提交 body 方言已适配（create_body/seconds_field/omit_duration）；Agnes 真实生成复测仍被 `video_queue_full` 阻塞（2026-11-27 复测：HTTP 503，request id `20261127101227557086183qZZwj2Hl`，未计费）。待平台队列恢复后 deep 复测 | `docs/video-integration.md` | 2026-11-27 |
-| MH-03 | W7-5 生产宿主机部署 | open | p2 | self | 按云服务器方案部署并跑 healthz + 备份 | `DEPLOYMENT.md` | 2026-11-25 |
+| MH-03 | W7-5 生产宿主机部署 | planned | p3 | self | 后置：按云服务器方案部署并跑 healthz + 备份；本地 MVP 不依赖 | `DEPLOYMENT.md` | 2026-12-03 |
 | MH-04 | zeus Jev 专用决策模型注册 | done | p2 | self | Jev 已下线，zeus 决策后端改用 ark-code-latest 走 hub 主路径，原 Jev 注册无需进行 | `handoff.md` | 2026-11-27 |
 | MH-05 | ASR WebSocket 探测能力 | done | p2 | self | 已完成（2026-11-19，commit `7338606`） | `apps/hub/src/connection-test.ts:395` | 2026-11-25 |
 <!-- /tier0:todos -->
+
+> 2026-12-03 blocker 分层：`MH-02` = `prod`（Agnes 视频真实生成复测，挡对外/上生产；本地核心模型网关不依赖）。`MH-03` 为 planned 后置。跨 Tier 汇总见 `bayjf/docs/TIER-BLOCKERS.md`。
 
 ASR 探测实现见 `probeAsrWs`（`apps/hub/src/connection-test.ts:395`），测试 `apps/hub/test/connection-test.test.ts`；2026-11-25 复核已合入 dev/main。
 
@@ -34,6 +36,21 @@ ASR 探测实现见 `probeAsrWs`（`apps/hub/src/connection-test.ts:395`），�
 > **2026-11-06 补登：dev → main 已于 2026-11-05 经 PR #14 合并（合并前 CI 全绿）；实测 origin/main 与 origin/dev 内容完全一致（git diff 为空）。**
 
 本文件记录 M7 收尾的工程进展；设计事实仍以 bayjf `docs/tier0/` 文档为准。
+
+
+## 当前状态
+
+Tier 0 模型枢纽本地闭环；当前 blocker 为 `MH-02`（视频 L2 per-provider 方言复测，prod），另有 1 项 planned。
+
+## 文档地图
+
+- 文档入口：`docs/README.md`。
+- 待办入口：本文件 `## 待办登记（标准）`。
+
+## 归档惯例
+
+- 最近 5 条变更保留在本文件；更早记录滚入 `docs/handoff-archive-YYYY-MM-DD.md`。
+- 归档文件冻结只读，不再追加新决策。
 
 ## 2026-11-27 Ark key 归属验证 + Tier 0 业务测试
 
