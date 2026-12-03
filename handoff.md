@@ -15,6 +15,8 @@
 | MH-05 | ASR WebSocket 探测能力 | done | p2 | self | 已完成（2026-11-19，commit `7338606`） | `apps/hub/src/connection-test.ts:395` | 2026-11-25 |
 <!-- /tier0:todos -->
 
+> 2026-12-03 blocker 分层：`MH-02` = `prod`（Agnes 视频真实生成复测，挡对外/上生产；本地核心模型网关不依赖）。`MH-03` 为 planned 后置。跨 Tier 汇总见 `bayjf/docs/TIER-BLOCKERS.md`。
+
 ASR 探测实现见 `probeAsrWs`（`apps/hub/src/connection-test.ts:395`），测试 `apps/hub/test/connection-test.test.ts`；2026-11-25 复核已合入 dev/main。
 
 > **2026-11-27 补登：Agnes 视频 deep 复测仍被平台队列阻塞。**
