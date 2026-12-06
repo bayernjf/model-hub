@@ -92,7 +92,7 @@ GET  /auth/authorize           浏览器授权页（302 到 hub 的 /signin）
 | auriga | CLI | 无 | npm ✅ | **已通**（授权码换身份实测） | 保持 |
 | commerce | ops-console（Astro SSR） | 本地 owner/operator 账号 | npm ✅ | **已通** | 实测通过：`/auth/model-hub/*` 换出本地 session，`/app/products` 200 |
 | agent-world | apps/web（Vite SPA）+ Hono server | 本地邮箱密码（JWT cookie） | npm ✅ | **已通** | 实测通过：`/api/auth/model-hub/*`，hub 身份按 email 建本地账号 |
-| loom | frontend + FastAPI | staff API key（门控默认关） | Python ✅ | **已通（入口）** | 登录入口与会话已落，未接管 rbac 门控（门控开启时再映射角色） |
+| loom | frontend + FastAPI | staff API key（门控默认关） | Python ✅ | **已通（含 rbac）** | 门控开启时 `loom_hub_session` 与 staff PAT 等价：映射为 `model-hub:<sub>` 的内部 Actor，角色由 `LOOM_MODEL_HUB_SSO_ROLES` 决定（默认 platform_admin，空=不接管） |
 | zeus | packages/zeus-client | 无用户面，只有 project token | npm ✅ | 不需要 | 服务身份形态，A 线已统一 |
 | atlas | FastAPI + frontend（Vite/React） | 本地 IAM 账号（`atlas_session`，12h） | Python ✅ | **已通** | 实测通过：`/api/auth/model-hub/{status,login,callback}` 换出 `atlas_session`，`/api/auth/me` 回 hub 身份；旧账号登录并行保留 |
 | themis | CLI | 无 | 无 LLM 调用 | 不需要 | — |
