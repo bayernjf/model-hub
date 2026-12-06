@@ -143,6 +143,27 @@ export class ProjectRepository {
     return this.get(row.id);
   }
 
+  // Stage 1 keeps one organization. A project must carry an org from birth:
+  // usage attribution and product access both key off projects.org_id, so a
+  // NULL here would silently detach a new project from its tenant.
+  private defaultOrgId(): string {
+    const preferred = this.db
+      .prepare(
+        `SELECT id FROM organizations
+          WHERE slug = 'default'
+          ORDER BY created_at, id
+          LIMIT 1`,
+      )
+      .get() as { id: string } | undefined;
+    const first =
+      preferred ??
+      (this.db
+        .prepare('SELECT id FROM organizations ORDER BY created_at, id LIMIT 1')
+        .get() as { id: string } | undefined);
+    if (!first) throw new Error('no organization exists; run migrations');
+    return first.id;
+  }
+
   create(input: ProjectCreate): ProjectDetail {
     if (this.projectRowBySlug(input.slug)) {
       throw new SlugConflictError(input.slug);
@@ -152,14 +173,16 @@ export class ProjectRepository {
     const id = newId('prj');
     this.db
       .prepare(
-        `INSERT INTO projects (id, slug, display_name, enabled, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO projects
+           (id, slug, display_name, enabled, org_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
         input.slug,
         input.display_name,
         input.enabled === false ? 0 : 1,
+        this.defaultOrgId(),
         now,
         now,
       );
@@ -195,8 +218,27 @@ export class ProjectRepository {
   }
 
   delete(id: string): boolean {
-    const result = this.db.prepare('DELETE FROM projects WHERE id = ?').run(id);
-    return Number(result.changes) > 0;
+    // product_access and service_credentials are project-scoped grants that
+    // reference projects with a foreign key; they cannot outlive the project.
+    // Remove them in the same transaction, otherwise a leftover row turns a
+    // project delete into a raw FOREIGN KEY constraint failure.
+    this.db.exec('BEGIN');
+    try {
+      this.db
+        .prepare('DELETE FROM product_access WHERE project_id = ?')
+        .run(id);
+      this.db
+        .prepare('DELETE FROM service_credentials WHERE project_id = ?')
+        .run(id);
+      const result = this.db
+        .prepare('DELETE FROM projects WHERE id = ?')
+        .run(id);
+      this.db.exec('COMMIT');
+      return Number(result.changes) > 0;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
   }
 
   // Dependent rows that would be orphaned or violate a foreign key when the
