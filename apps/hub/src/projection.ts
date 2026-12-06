@@ -9,6 +9,10 @@ import type { AssignmentRepository } from './repositories/assignments.js';
 import type { ProviderKeyRepository, UsableKey } from './repositories/provider-keys.js';
 import { nowIso } from './ids.js';
 
+// Bump whenever the projected payload gains, loses, or renames a field.
+// Clients cache by revision, and a shape change is not a data write.
+export const PROJECTION_SCHEMA_VERSION = 2;
+
 export interface ProjectedApiKey {
   key: string;
   keyId: string;
@@ -17,6 +21,10 @@ export interface ProjectedApiKey {
 
 export interface ProjectedModel {
   assignment_id: string;
+  // Stable vendor key (lowercase, no spaces). Provider names are operator-
+  // edited display strings, so they cannot be used as an aggregation key:
+  // renaming a provider would silently split its history in the cost board.
+  provider: string;
   alias: string | null;
   role: string;
   daily_budget_micros: number | null;
@@ -64,6 +72,24 @@ function toApiKeys(keys: UsableKey[]): ProjectedApiKey[] {
 // Builds the projected catalog a project receives: assignments joined with
 // models and providers, only when all three layers are enabled, and with the
 // vendor credential(s) decrypted into the payload.
+/**
+ * A provider's aggregation key. `preset_id` is the canonical vendor slug when
+ * the provider was created from a preset; hand-built ones fall back to their
+ * display name, slugged so "Ark Plan · Voice" becomes `ark-plan-voice`.
+ */
+function providerSlugOf(provider: {
+  id: string;
+  name: string;
+  preset_id: string | null;
+}): string {
+  const base = provider.preset_id ?? provider.name;
+  const slug = base
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug.length > 0 ? slug : provider.id;
+}
+
 export class ProjectionService {
   constructor(
     private readonly providerRepo: ProviderRepository,
@@ -99,6 +125,7 @@ export class ProjectionService {
 
       out.push({
         assignment_id: assignment.id,
+        provider: providerSlugOf(provider),
         alias: assignment.alias,
         role: assignment.role,
         daily_budget_micros: assignment.daily_budget_micros,

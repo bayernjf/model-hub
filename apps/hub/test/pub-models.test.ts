@@ -116,6 +116,7 @@ describe('project-facing catalog', () => {
         alias: string;
         api_key: string;
         base_url: string;
+        provider: string;
         endpoints: { chat?: string };
       }>;
     };
@@ -123,7 +124,64 @@ describe('project-facing catalog', () => {
     expect(data.models).toHaveLength(1);
     expect(data.models[0]?.alias).toBe('noul');
     expect(data.models[0]?.api_key).toBe('vendor-secret-key');
+    // The vendor slug comes from the provider preset, not the display name.
+    expect(data.models[0]?.provider).toBe('ark');
     expect(data.models[0]?.endpoints.chat).toBe('/chat/completions');
+  });
+
+  it('projects a slugged vendor label for a provider without a preset', async () => {
+    // No preset_id, and the display name carries spaces and a middle dot —
+    // exactly the shape that used to leak into the provider column raw.
+    const provRes = await s.t.app.request('/api/admin/providers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: s.cookie },
+      body: JSON.stringify({
+        name: 'Ark Plan · Voice',
+        protocol: 'openai-compatible',
+        base_url: 'https://example.invalid/v1',
+        api_key: 'other-key',
+      }),
+    });
+    expect(provRes.status).toBe(201);
+    const providerId = ((await provRes.json()) as { provider: { id: string } })
+      .provider.id;
+
+    const importRes = await s.t.app.request(
+      `/api/admin/providers/${providerId}/models/import`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: s.cookie },
+        body: JSON.stringify({
+          preset_provider_id: 'ark',
+          model_ids: ['doubao-seed-1-6'],
+        }),
+      },
+    );
+    const importBody = (await importRes.json()) as {
+      imported: Array<{ id: string }>;
+    };
+    const modelId = importBody.imported[0]?.id ?? '';
+
+    await s.t.app.request(`/api/admin/models/${modelId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: s.cookie },
+      body: JSON.stringify({ enabled: true }),
+    });
+    await s.t.app.request('/api/admin/assignments', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: s.cookie },
+      body: JSON.stringify({
+        project_id: s.project,
+        assignments: [{ model_id: modelId, alias: 'voice' }],
+      }),
+    });
+
+    const res = await pull();
+    const data = (await res.json()) as {
+      models: Array<{ alias: string; provider: string }>;
+    };
+    const voice = data.models.find((m) => m.alias === 'voice');
+    expect(voice?.provider).toBe('ark-plan-voice');
   });
 
   it('excludes a disabled model', async () => {

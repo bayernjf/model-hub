@@ -12,7 +12,7 @@ import { AssignmentRepository } from './repositories/assignments.js';
 import { BillingPeriodRepository } from './repositories/billing-periods.js';
 import { SlidingWindowRateLimiter } from './rate-limit.js';
 import { RevisionService } from './revision.js';
-import { ProjectionService } from './projection.js';
+import { PROJECTION_SCHEMA_VERSION, ProjectionService } from './projection.js';
 import {
   BudgetAlertRepository,
   HealthCheckRepository,
@@ -70,6 +70,7 @@ export function createApp(
   // Connection tests: 20 per hour per IP.
   const testRateLimiter = new SlidingWindowRateLimiter(20, 3_600_000);
   const revision = new RevisionService(db);
+  revision.ensureSchemaVersion(PROJECTION_SCHEMA_VERSION);
   const projection = new ProjectionService(
     providerRepo,
     modelRepo,
