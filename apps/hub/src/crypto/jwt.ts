@@ -13,12 +13,12 @@ export interface ServiceCredentialClaims {
   jti: string;
 }
 
-function base64url(input: string | Buffer): string {
+export function base64url(input: string | Buffer): string {
   const buffer = typeof input === 'string' ? Buffer.from(input, 'utf8') : input;
   return buffer.toString('base64url');
 }
 
-function fromBase64url(input: string): Buffer {
+export function fromBase64url(input: string): Buffer {
   return Buffer.from(input, 'base64url');
 }
 

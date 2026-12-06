@@ -6,6 +6,7 @@ import { ProviderRepository } from './repositories/providers.js';
 import { ProviderKeyRepository } from './repositories/provider-keys.js';
 import { ProjectRepository } from './repositories/projects.js';
 import { ServiceCredentialRepository } from './repositories/service-credentials.js';
+import { IdentityRepository } from './repositories/identity.js';
 import { ModelRepository } from './repositories/models.js';
 import { AssignmentRepository } from './repositories/assignments.js';
 import { BillingPeriodRepository } from './repositories/billing-periods.js';
@@ -36,6 +37,7 @@ import { adminKnowledgeRoutes } from './routes/admin/knowledge.js';
 import { adminPortalRoutes } from './routes/admin/portal.js';
 import { sessionRoutes } from './routes/admin/session.js';
 import { pubRoutes } from './routes/pub.js';
+import { authRoutes } from './routes/auth.js';
 import { knowledgeRoutes } from './routes/knowledge.js';
 
 // Test seams: swap the production model-kit ports for fakes.
@@ -61,6 +63,7 @@ export function createApp(
   const providerKeyRepo = new ProviderKeyRepository(db, keyRing);
   const projectRepo = new ProjectRepository(db);
   const serviceCredentialRepo = new ServiceCredentialRepository(db);
+  const identityRepo = new IdentityRepository(db);
   const modelRepo = new ModelRepository(db);
   const assignmentRepo = new AssignmentRepository(db);
   // Connection tests: 20 per hour per IP.
@@ -159,6 +162,13 @@ export function createApp(
         ? { serviceIdentitySigningKey: config.serviceIdentitySigningKey }
         : {}),
     }),
+  );
+  // Unified identity (docs/20-unified-identity.md). Mounted at '/' because
+  // the endpoints live under both /pub/v1/auth/* (product-facing) and /auth/*
+  // (browser-facing SSO redirect).
+  app.route(
+    '/',
+    authRoutes({ config, db, identityRepo, projectRepo }),
   );
   // Project-facing knowledge API. Must live under /api so isBackendPath()
   // routes it into Hono: mounting at '/' produced /v1/knowledge/*, which the

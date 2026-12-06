@@ -29,7 +29,18 @@ const EXPECTED_TABLES = [
   'provider_keys',
   'billing_periods',
   'service_credentials',
+  // Unified identity (020 / 021).
+  'users',
+  'organizations',
+  'memberships',
+  'sessions',
+  'auth_codes',
+  'product_access',
 ];
+
+// Bump when a migration is added. Kept as one constant so the ledger-size
+// assertions below do not each need editing.
+const MIGRATION_COUNT = 24;
 
 function freshDb(): DatabaseSync {
   return openDatabase(':memory:');
@@ -53,7 +64,7 @@ describe('SQLite migrations', () => {
     const db = freshDb();
     const applied = migrateUp(db);
 
-    expect(applied).toHaveLength(19);
+    expect(applied).toHaveLength(MIGRATION_COUNT);
     expect(userTableNames(db)).toEqual([...EXPECTED_TABLES].sort());
   });
 
@@ -70,14 +81,14 @@ describe('SQLite migrations', () => {
     const status = migrationStatus(db);
 
     expect(status.pending).toEqual([]);
-    expect(status.applied).toHaveLength(19);
+    expect(status.applied).toHaveLength(MIGRATION_COUNT);
   });
 
   it('reports all migrations pending on a fresh database', () => {
     const db = freshDb();
     const status = migrationStatus(db);
 
-    expect(status.pending).toHaveLength(19);
+    expect(status.pending).toHaveLength(MIGRATION_COUNT);
     expect(status.applied).toEqual([]);
   });
 
@@ -88,7 +99,7 @@ describe('SQLite migrations', () => {
     const rows = db
       .prepare('SELECT checksum FROM schema_migrations')
       .all() as Array<{ checksum: string | null }>;
-    expect(rows).toHaveLength(19);
+    expect(rows).toHaveLength(MIGRATION_COUNT);
     for (const row of rows) {
       expect(row.checksum).toMatch(/^[0-9a-f]{64}$/);
     }
@@ -138,7 +149,7 @@ describe('SQLite migrations', () => {
     expect(ledger.map((row) => row.name)).not.toContain(
       '016_allow_same_model_aliases.sql',
     );
-    expect(ledger).toHaveLength(19);
+    expect(ledger).toHaveLength(MIGRATION_COUNT);
     const residue = db
       .prepare(
         "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='assignments_new'",
