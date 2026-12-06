@@ -1,7 +1,6 @@
 {
   "name": "@model-hub/model-kit",
-  "version": "0.4.0",
-  "private": true,
+  "version": "0.5.0",
   "description": "Project-side client for model-hub: pull and cache the projected catalog, resolve models by alias/modality/role, run L3/L4 connection tests, and report usage.",
   "type": "module",
   "engines": {
@@ -32,5 +31,8 @@
     "@types/node": "^22.10.5",
     "@types/ws": "^8.18.2",
     "typescript": "^5.7.2"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

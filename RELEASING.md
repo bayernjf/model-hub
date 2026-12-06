@@ -1,9 +1,32 @@
 # Releasing model-kit
 
-Owner decision (2026-10-28, bayjf `docs/tier0/Tier0-model-hub落码任务列表.md`
-W4-1a): the TypeScript client (`packages/model-kit`) and the Python client
-(`clients/python`) are consumed as **Git-tag dependencies**; no private npm
-registry. Both live in this monorepo; consumers pin a semver tag.
+**2026-12-06 起口径变更**：TypeScript 客户端 `packages/model-kit` 改为发
+**npm 公开包** `@model-hub/model-kit`（决策见 bayjf
+`docs/tier0/Tier0-model-hub接入策略与统一身份决策-2026-12-06.md` §2.7）。
+原来的 git-tag 依赖不再作为新接入的推荐方式——它要求消费方并排 clone 本仓，
+CI 里也得两仓并列。Python 客户端 `clients/python` 仍走 git tag（是否发
+PyPI 未决）。
+
+## Publishing `@model-hub/model-kit`
+
+```bash
+cd packages/model-kit
+npm run build
+npm publish --access public --registry=https://registry.npmjs.org/
+```
+
+- **必须显式带 `--registry`**：本机默认 registry 是 `registry.npmmirror.com`，
+  那是只读镜像，发布会被拒。
+- 账号用 `bayjf`（`npm whoami --registry=https://registry.npmjs.org/` 先核对，
+  `bayernjf` 只保留 work-learn 历史 maintainer 身份）。
+- `private` 必须为 `false`/缺省，否则 npm 直接拒绝发布；`publishConfig.access`
+  固定 `public`，scoped 包默认是 restricted。
+- 版本按 semver 手动改：新增导出/子路径 = minor，修 bug = patch。
+
+**当前阻塞（2026-12-07）**：`~/.npmrc` 里的 `//registry.npmjs.org/:_authToken`
+已失效——`npm whoami` 返回 401，`npm publish` 返回 404。需要 owner 重新
+`npm login --registry=https://registry.npmjs.org/`。包已就绪为 `0.5.0`
+（去 private、public、65 文件 / 49.1 kB，构建通过），登录后一条命令即可发。
 
 ## Versioning
 
