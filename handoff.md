@@ -14,6 +14,7 @@
 | MH-04 | zeus Jev 专用决策模型注册 | done | p2 | self | Jev 已下线，zeus 决策后端改用 ark-code-latest 走 hub 主路径，原 Jev 注册无需进行 | `handoff.md` | 2026-11-27 |
 | MH-05 | ASR WebSocket 探测能力 | done | p2 | self | 已完成（2026-11-19，commit `7338606`） | `apps/hub/src/connection-test.ts:395` | 2026-11-25 |
 | MH-06 | Usage 上报统一接入 | planned | p2 | self | 评审 `docs/10-usage-metering.md`，拍板“一产品一 project”、调用明细+问答汇总范围 | `docs/10-usage-metering.md` | 2026-12-06 |
+| MH-07 | 管理面删除能力（token / assignment / usage） | done | p2 | self | token DELETE、assignment 单条 DELETE、usage 依赖计数 + purge；项目删除在 usage 未清时 409；commits `e018d31` / `e339ffc` / `b9cb40d`；全量 55 文件 / 513 项 + typecheck 全绿；未 push | `apps/hub/src/routes/admin/projects.ts` + `apps/hub/src/routes/admin/assignments.ts` + `apps/hub/src/repositories/projects.ts` | 2026-12-06 |
 <!-- /tier0:todos -->
 
 > 2026-12-03 blocker 分层：`MH-02` = `prod`（Agnes 视频真实生成复测，挡对外/上生产；本地核心模型网关不依赖）。`MH-03` 为 planned 后置。跨 Tier 汇总见 `bayjf/docs/TIER-BLOCKERS.md`。
@@ -52,6 +53,13 @@ Tier 0 模型枢纽本地闭环；当前 blocker 为 `MH-02`（视频 L2 per-pro
 
 - 最近 5 条变更保留在本文件；更早记录滚入 `docs/handoff-archive-YYYY-MM-DD.md`。
 - 归档文件冻结只读，不再追加新决策。
+
+## 2026-12-06 管理面删除能力（P1）
+
+- token：`DELETE /api/admin/projects/tokens/:tokenId`（owner-only），返回被删 token 的 view（不含明文），审计 `project.delete_token`。
+- assignment：`DELETE /api/admin/assignments/:id`（owner-only），审计 `assignment.delete` 并 bump catalog revision。
+- project：`dependentCounts` 加 `usage_events`；有 usage 时删除返回 409 并提示先 purge；新增 `DELETE /api/admin/projects/:id/usage`（owner-only，审计 `project.purge_usage`，返回删除条数）。
+- 验证：typecheck + 55 文件 / 513 项全绿；commits `e018d31` / `e339ffc` / `b9cb40d`。**未 push**；smoke-proj 清理尚未执行。
 
 ## 2026-11-27 Ark key 归属验证 + Tier 0 业务测试
 
