@@ -274,6 +274,7 @@ auriga CLI 一次成功调用：
 - **一次厂商尝试一行。** 流式调用只在最终 usage 帧到达后写一行；不要每个 chunk 写一行。
 - **失败也写。** 请求已到达厂商但返回 4xx/5xx，写一行，tokens 为 0，`http_status` 记错误；本地参数校验失败、未发出请求的调用不写。
 - **没有 usage 就写 0。** 不要用字符数或猜测值冒充 token；`cost_micros` 由 hub 根据 assignment pricing 计算。
+- **历史 provider 脏行不回填。** 投影补上 `provider` 之前写入的行里，`provider == model` 共 642 行（2026-12-06 实测）。这些行多数没有 `assignment_id`，无法可靠反查厂商，按 model 名前缀猜会引入更隐蔽的错；因此只保证新写入正确，不做回填。按厂商聚合时以时间点区分口径。
 - **org_own 只计量不计费。** `billing_source=org_own` 时 hub 保留 token 数，但 `cost_micros` 为 null。产品侧自带 key 的调用按约定不上报，因此不使用这个桶。
 - **不写正文。** 不发送 prompt、completion、工具参数、文件路径、用户标识。
 
