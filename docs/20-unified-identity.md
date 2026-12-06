@@ -352,50 +352,49 @@ export function createSsoClient(opts: {
 
 ### 7.2 接入 checklist（每个产品）
 
-1. hub 侧确认 project 存在 + `allowed_redirect_uris` 已注册 + `product_access` 已授权给目标 org
-2. 产品侧配 `MODEL_HUB_URL` / `MODEL_HUB_TOKEN`（已有）+ `USER_IDENTITY_VERIFY_KEY`
-3. 未登录请求 → 302 到 `authorizeUrl(state)`
-4. `/auth/callback` 路由 → `exchangeCode(code)` → 存本地 session
-5. 受保护路由挂 `createUserAuthMiddleware`
-6. 登出 → `logout(refreshToken)` + 清本地 session
-7. 验证：注册 → 登录 → 刷新 → 跨产品免登 → 登出
+**hub 侧（owner 一次性配好）**
 
-### 7.3 CLI 接入（auriga 等无 UI 产品）
+1. project 存在
+2. `allowed_redirect_uris` 已注册（web 填精确 URI；CLI / 原生应用填 `http://127.0.0.1:*/callback`）
+3. `product_access` 已授权给目标 org
 
-CLI 没有登录页，走 **loopback 重定向 + PKCE**（RFC 8252 原生应用推荐做法，同 GitHub CLI / gcloud）：
+**产品侧**
 
-```
-auriga login
-  1. CLI 起一个本地临时 HTTP server，绑定 127.0.0.1:<随机端口>
-  2. 打开浏览器 → hub /auth/authorize?client_id=auriga
-       &redirect_uri=http://127.0.0.1:<port>/callback
-       &state=<random>&code_challenge=<S256>&code_challenge_method=S256
-  3. 用户在浏览器登录；若中心 cookie 已存在则直接免登，hub 302 回 loopback
-  4. CLI 收到 code，校验 state
-  5. CLI POST hub /pub/v1/auth/token（Bearer project token + code + code_verifier）
-  6. token 存 ~/.auriga/auth.json（0600），access token 本地验签，过期用 refresh 刷新
-  7. 关闭临时 server
-```
+4. 配 `MODEL_HUB_URL` / `MODEL_HUB_TOKEN`（已有）+ `USER_IDENTITY_VERIFY_KEY`
+5. 实现登录交互——**形态由产品自己决定**：web 用 302 到 `authorizeUrl(state)` + `/auth/callback` 路由 `exchangeCode(code)`；CLI / 原生应用用 loopback 或设备码；也可以完全不提供登录（走 §7.4 未登录模式）
+6. 存本地 session（web 用 cookie，CLI 用 0600 文件）
+7. 受保护入口挂 `createUserAuthMiddleware`（本地验签，不依赖 hub 在线）
+8. 登出 → `logout(refreshToken)` + 清本地 session
+9. 验证：注册 → 登录 → 刷新 → 登出；已登录时 usage 带 `user_id`
 
-**要点**：
+**跨产品免登**（`/auth/authorize` 读中心 cookie 直接换 code）需要至少两个产品都接了登录才能验证；第一个产品接入时只能验证单产品闭环。
 
-- **`redirect_uri` 端口是动态的**，所以 `projects.allowed_redirect_uris` 必须支持 loopback 通配：注册 `http://127.0.0.1:*/callback`（仅 loopback 允许通配，其他 host 必须精确匹配）
-- **PKCE 必选**：CLI 的 `client_secret`（project token）落在用户机器上，无法保密，PKCE 是主要防线
-- 中心 cookie 在浏览器里，CLI 拿不到——但**免登对 CLI 依然有效**：用户在浏览器登录过 hub 之后，`auriga login` 直接免密换 code
-- token 与 project token 都存 `~/.auriga/`，与现有「内置 key 落产品侧 0600 缓存」一致
+### 7.3 hub 侧对各产品形态的支持点
 
-**备选（暂不实现）**：设备码流程（Device Authorization Grant），用于无浏览器的 SSH 远程场景。届时 hub 需加 `/auth/device/code` + `/auth/device/token`。auriga 首版不需要。
+登录 UI 由各产品自己设计（web 登录页、CLI 交互、设备码都是产品侧的事），hub 不规定产品怎么跟用户交互。hub 侧只保证不同形态都能接上，因此需要提供：
 
-### 7.4 未登录模式保留
+| 支持点 | 为什么需要 |
+|---|---|
+| **`allowed_redirect_uris` 支持 loopback 通配** | CLI / 原生应用的回调端口是动态的（RFC 8252 loopback）。注册 `http://127.0.0.1:*/callback`；**仅 loopback host 允许通配**，其他 host 必须精确匹配 |
+| **PKCE（S256）** | 回调落在用户本机时 `client_secret`（project token）无法保密，PKCE 是主要防线。hub 侧实现 `code_challenge` / `code_verifier` 校验；kit SDK 默认开启 |
+| **`state` 透传** | 产品侧自行生成与校验，hub 只原样回传 |
+| **中心 cookie 只认浏览器** | 免登对 CLI 依然成立：用户在浏览器登录过 hub 之后，产品再发起 authorize 直接免密换 code，不需要产品读中心 cookie |
+| **refresh token 可撤销** | 产品侧 token 存本地文件（0600），需要能登出与强制下线 |
 
-CLI 必须能**不登录**继续工作——Tier 0 当前口径是本地自用，很多场景（本地脚本、CI）没有「人」。
+**产品侧自己决定**（hub 不管）：登录页长什么样、CLI 用 loopback 还是设备码、token 存哪个路径、是否支持多账号切换。
+
+**备选（hub 侧暂不实现）**：设备码流程（Device Authorization Grant，`/auth/device/code` + `/auth/device/token`）。若某产品需要无浏览器的 SSH 远程登录，届时再加；首版不需要。
+
+### 7.4 未登录必须继续可用
+
+Tier 0 当前口径是本地自用，很多调用背后没有「人」（本地脚本、CI、定时任务）。因此**用户身份是可选维度，不是前置条件**：
 
 | 模式 | 凭证 | usage 归因 |
 |---|---|---|
-| 未登录 | project token + 0600 缓存的内置 key（现状） | project + org，`user_id = NULL` |
+| 未登录 | project token + 0600 缓存的内置 key（现状不变） | project + org，`user_id = NULL` |
 | 已登录 | 用户 access token（本地验签） | project + org + `user_id` |
 
-`usage_events.user_id` 因此是 nullable（见 §3.2），产品未登录时不上报该字段。
+hub 侧的保证：`usage_events.user_id` nullable（见 §3.2）；project token 继续有效，不因引入用户身份而失效；`/pub/v1/models` 与 `/pub/v1/usage` 对未登录调用方行为不变。
 
 ---
 
