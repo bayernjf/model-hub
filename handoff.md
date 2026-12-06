@@ -22,6 +22,7 @@
 | MH-10 | 统一身份 hub 侧（真 SSO） | done | p1 | self | 8 个 auth 端点（注册/登录/刷新/登出/会话等）+ 7 个管理面端点（users / orgs / 授权 / 停用）+ `/users` `/orgs` 页面；一次注册全产品通，企业按 org 授权写进 `aud`；migration 019-024；实机闭环（`aud=[]` → 授权 → `aud=["auriga"]` → 撤销 → 停用 403） | `apps/hub/src/routes/auth.ts` + `apps/hub/src/routes/admin/identity.ts` | 2026-12-06 |
 | MH-11 | 产品侧接统一身份 | open | p1 | self | hub 侧自举已补齐（`/signin` + authorize 浏览器分流）+ 回调白名单可经 `PATCH /api/admin/projects/{id}` 登记（前端此前只能改库）；job-agent 已以第三个 provider 接入并用真实 provider 跑通授权码换身份，未做产品 UI 登录页 | `docs/21-product-sso-integration.md` | 2026-12-07 |
 | MH-12 | usage 读面与供应商归因 | done | p2 | self | 投影补 `provider` slug（`PROJECTION_SCHEMA_VERSION` 触发 revision bump）+ `by_feature` 聚合 + `flushUsageReports()`；真实链路实测 `provider=ark-plan`（此前回退成 model 名，历史 642 行脏数据按文档不回填）；kit 新增 3 个导出符号，版本仍 0.4.0 | `apps/hub/src/projection.ts` + `apps/hub/test/costs.test.ts` | 2026-12-06 |
+| MH-13 | model-kit 发布 npm 包 | done | p1 | self | `@bayjf/model-kit@0.5.0` 已发布到 npm（scope 由 `@model-hub` 改为 `@bayjf`：npm 上 `model-hub` 名字属他人）；仓库内 import / workspace / 文档同步改名；`RELEASING.md` 记录认证坑（`NPM_CONFIG_USERCONFIG` 指向沙箱 npmrc，`npm whoami` 报 E401 但 token 有效，发布须显式传 `--//registry.npmjs.org/:_authToken`）；token 为 bypass-2FA granular（2027-01 起被 npm 撤销，届时改 OTP 或 Trusted Publishing） | `packages/model-kit/package.json` + `RELEASING.md` | 2026-12-07 |
 <!-- /tier0:todos -->
 
 > 2026-12-03 blocker 分层：`MH-02` = `prod`（Agnes 视频真实生成复测，挡对外/上生产；本地核心模型网关不依赖）。`MH-03` 为 planned 后置。跨 Tier 汇总见 `bayjf/docs/TIER-BLOCKERS.md`。
@@ -62,7 +63,7 @@ ASR 探测实现见 `probeAsrWs`（`apps/hub/src/connection-test.ts:395`），�
 
 ## 当前状态
 
-Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用量账本三块。blocker 仍为 `MH-02`（视频 L2 方言复测，prod）；planned 为 `MH-03`（生产部署）；`MH-11`（产品侧接 SSO）进行中：hub 侧自举与回调白名单登记已完成，job-agent 为第二个接入产品。`MH-06` / `MH-10` / `MH-12` 已于 2026-12-06 交付并推送。
+Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用量账本三块。blocker 仍为 `MH-02`（视频 L2 方言复测，prod）；planned 为 `MH-03`（生产部署）；`MH-11`（产品侧接 SSO）进行中：hub 侧自举与回调白名单登记已完成，job-agent 为第二个接入产品。`MH-06` / `MH-10` / `MH-12` 已于 2026-12-06 交付并推送；`MH-13` 于 2026-12-07 交付——`@bayjf/model-kit@0.5.0` 已上 npm，Tier 0 各产品统一依赖形态（`file:` / vendor tgz / git commit → npm）成为可能，尚未逐个改。
 
 ## 文档地图
 
