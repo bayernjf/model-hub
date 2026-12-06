@@ -5,6 +5,8 @@
 > 本段是本产品唯一活跃待办入口；详细背景见下方原有章节。完成一项改 `[x]`，并在“最近变更 / Recently shipped”留证据。
 > 最近同步：2026-12-06
 
+> blocker scope: prod —— MH-02 挡对外/上生产，本地核心模型网关不依赖；其余条目 scope 见下方分层说明。
+
 <!-- tier0:todos v1 -->
 | id | title | status | priority | owner | next | evidence | updated |
 |---|---|---|---|---|---|---|---|
