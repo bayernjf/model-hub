@@ -205,4 +205,15 @@ export class AssignmentRepository {
 
     return this.listByProject(projectId);
   }
+
+  // Remove one assignment. The batch PUT stays the normal editing path; this
+  // exists for callers that need a single, auditable removal.
+  remove(id: string): AssignmentView | null {
+    const row = this.db
+      .prepare('SELECT * FROM assignments WHERE id = ?')
+      .get(id) as AssignmentRow | undefined;
+    if (!row) return null;
+    this.db.prepare('DELETE FROM assignments WHERE id = ?').run(id);
+    return toView(row);
+  }
 }
