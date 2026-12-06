@@ -15,7 +15,7 @@
 | MH-05 | ASR WebSocket 探测能力 | done | p2 | self | 已完成（2026-11-19，commit `7338606`） | `apps/hub/src/connection-test.ts:395` | 2026-11-25 |
 | MH-06 | Usage 上报统一接入 | planned | p2 | self | 评审 `docs/10-usage-metering.md`，拍板“一产品一 project”、调用明细+问答汇总范围 | `docs/10-usage-metering.md` | 2026-12-06 |
 | MH-07 | 管理面删除能力（token / assignment / usage） | done | p2 | self | token DELETE、assignment 单条 DELETE、usage 依赖计数 + purge；项目删除在 usage 未清时 409；commits `e018d31` / `e339ffc` / `b9cb40d`；全量 55 文件 / 513 项 + typecheck 全绿；**smoke-proj 已于 2026-12-06 清理完成**（5 assignments / 2 tokens / 6 usage / 1 product_access，项目 GET 404）；未 push | `apps/hub/src/routes/admin/projects.ts` + `apps/hub/src/routes/admin/assignments.ts` + `apps/hub/src/repositories/projects.ts` | 2026-12-06 |
-| MH-08 | project delete 的 identity FK 清理 | open | p2 | self | 删除仍有 `product_access` / `service_credentials` 行的项目会 500（FOREIGN KEY constraint failed）；需在 project 删除事务里级联删除，或提供显式清理端点；当前 smoke-proj 是直接 SQL 删 `product_access` 后通过 | `apps/hub/src/repositories/projects.ts` | 2026-12-06 |
+| MH-08 | project delete 的 identity FK 清理 | done | p2 | self | 已修（commits `ee038b6` / `70e918d`）：新建项目默认归 `default` org；project 删除事务级联删除 `product_access` / `service_credentials`；全量 55 文件 / 514 项 + typecheck/build 全绿；未 push | `apps/hub/src/repositories/projects.ts` + `apps/hub/test/projects-crud.test.ts` | 2026-12-06 |
 <!-- /tier0:todos -->
 
 > 2026-12-03 blocker 分层：`MH-02` = `prod`（Agnes 视频真实生成复测，挡对外/上生产；本地核心模型网关不依赖）。`MH-03` 为 planned 后置。跨 Tier 汇总见 `bayjf/docs/TIER-BLOCKERS.md`。
@@ -43,7 +43,7 @@ ASR 探测实现见 `probeAsrWs`（`apps/hub/src/connection-test.ts:395`），�
 
 ## 当前状态
 
-Tier 0 模型枢纽本地闭环；当前 blocker 为 `MH-02`（视频 L2 方言复测，prod），planned 为 `MH-03`、`MH-06`，另有 `MH-08` open（project delete 的 identity FK 清理）。
+Tier 0 模型枢纽本地闭环；当前 blocker 为 `MH-02`（视频 L2 方言复测，prod），planned 为 `MH-03`、`MH-06`；`MH-08`（project delete 的 identity FK 清理）已修。
 
 ## 文档地图
 
@@ -62,7 +62,7 @@ Tier 0 模型枢纽本地闭环；当前 blocker 为 `MH-02`（视频 L2 方言�
 - project：`dependentCounts` 加 `usage_events`；有 usage 时删除返回 409 并提示先 purge；新增 `DELETE /api/admin/projects/:id/usage`（owner-only，审计 `project.purge_usage`，返回删除条数）。
 - 验证：typecheck + 55 文件 / 513 项全绿；commits `e018d31` / `e339ffc` / `b9cb40d`。
 - 2026-12-06 清理实跑：smoke-proj（`prj_6cc0aed63d47127835aa8d8ae3b2ab99`）删除 5 assignments、2 tokens、purge 6 usage；首次 project DELETE 因残留 `product_access` 行触发 FK 500，直接 SQL 删除该行后 project DELETE 200、GET 404。
-- 缺口：`product_access` / `service_credentials` 也引用 projects，当前 `dependentCounts` + `delete` 未覆盖；登记 MH-08。**未 push**。
+- MH-08 已修（commits `ee038b6` / `70e918d`）：新建项目默认归 `default` org（否则 `org_id` NULL 会脱离租户归因）；project 删除事务级联删除 `product_access` / `service_credentials`，不再因残留授权行触发 FK 500。全量 55 文件 / 514 项 + typecheck/build 全绿；**未 push**。
 
 ## 2026-11-27 Ark key 归属验证 + Tier 0 业务测试
 
