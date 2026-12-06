@@ -165,6 +165,45 @@ describe('projects CRUD', () => {
       .get(id) as { c: number };
     expect(count.c).toBe(0);
   });
+
+  it('removes project-scoped product access and service credentials', async () => {
+    const { app, db } = makeTestApp();
+    const cookie = await login(app);
+    const id = await createProject(app, cookie);
+    const orgId = (
+      db.prepare('SELECT org_id FROM projects WHERE id = ?').get(id) as {
+        org_id: string;
+      }
+    ).org_id;
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO product_access
+         (id, org_id, project_id, enabled, created_at)
+       VALUES ('pac_project_delete', ?, ?, 1, ?)`,
+    ).run(orgId, id, now);
+    db.prepare(
+      `INSERT INTO service_credentials
+         (id, project_id, audience, scopes, enabled, created_at, updated_at)
+       VALUES ('svc_project_delete', ?, 'zeus', '[]', 1, ?, ?)`,
+    ).run(id, now, now);
+
+    const del = await app.request(`/api/admin/projects/${id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie },
+    });
+    expect(del.status).toBe(200);
+
+    const access = db
+      .prepare('SELECT COUNT(*) AS c FROM product_access WHERE project_id = ?')
+      .get(id) as { c: number };
+    const credentials = db
+      .prepare(
+        'SELECT COUNT(*) AS c FROM service_credentials WHERE project_id = ?',
+      )
+      .get(id) as { c: number };
+    expect(access.c).toBe(0);
+    expect(credentials.c).toBe(0);
+  });
 });
 
 describe('project tokens', () => {
