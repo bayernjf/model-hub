@@ -19,6 +19,16 @@
 
 1. 在 hub 管理台建项目，slug 就是 OAuth 的 `client_id`（如 `auriga`）。
 2. 给项目配 `allowed_redirect_uris`（支持 `http://127.0.0.1:*/callback` 这类通配）。
+   管理台之外用 admin API 一步到位：
+
+   ```bash
+   PATCH /api/admin/projects/{id}
+   { "allowed_redirect_uris": ["http://127.0.0.1:*/auth/model-hub/callback"] }
+   ```
+
+   校验规则（乱配会在写入时就被拒，而不是等到登录才发现不匹配）：非回环地址必须
+   `https`；通配端口只对回环主机有效；不能带 `#fragment`；最多 20 条、自动去重。
+   传 `[]` 表示撤销该产品全部回调，SSO 随之停用。
 3. 拿项目的 project token（`mh_…`），它同时是 OAuth client secret，只放产品服务端，不进浏览器。
 4. 让组织对该产品有权限：个人组织注册即全开；企业组织由 owner 在 `/orgs` 勾选。
 
