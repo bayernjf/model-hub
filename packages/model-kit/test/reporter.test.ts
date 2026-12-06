@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { postUsage, reportUsageInBackground, type UsageInput } from '../src/reporter.js';
+import {
+  flushUsageReports,
+  pendingUsageReportCount,
+  postUsage,
+  reportUsageInBackground,
+  type UsageInput,
+} from '../src/reporter.js';
 
 // D-7 / D2-4: a usage report is fire-and-forget and never throws into the
 // caller, but its failures must be observable. `onError` is the observation
@@ -100,5 +106,87 @@ describe('org usage dimensions (Tier0 M3 F3.1)', () => {
     expect(body.task_id).toBe('task_only');
     expect(body).not.toHaveProperty('position_id');
     expect(body).not.toHaveProperty('department_id');
+  });
+});
+
+// The provider column used to be filled from the model name whenever no
+// adapter dialect was set, which put 600+ rows into `provider == model` and
+// made per-vendor aggregation meaningless. The hub now projects a vendor slug;
+// these cases pin the precedence order.
+describe('usage report vendor attribution', () => {
+  function capture(): { bodies: Array<Record<string, unknown>>; fetchImpl: typeof fetch } {
+    const bodies: Array<Record<string, unknown>> = [];
+    const fetchImpl = (async (_url: unknown, init: { body?: unknown }) => {
+      bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      return new Response('', { status: 202 });
+    }) as unknown as typeof fetch;
+    return { bodies, fetchImpl };
+  }
+
+  it('uses the projected provider slug rather than the model name', async () => {
+    const { bodies, fetchImpl } = capture();
+    await postUsage('https://hub.local', 'tok', fetchImpl, {
+      ...INPUT,
+      model: { model: 'ark-code-latest', provider: 'ark-platform' },
+    } as unknown as UsageInput);
+    expect(bodies[0]?.provider).toBe('ark-platform');
+    expect(bodies[0]?.model).toBe('ark-code-latest');
+  });
+
+  it('falls back to the adapter dialect when the hub omitted provider', async () => {
+    const { bodies, fetchImpl } = capture();
+    await postUsage('https://hub.local', 'tok', fetchImpl, {
+      ...INPUT,
+      model: { model: 'claude-x', adapter: { dialect: 'anthropic' } },
+    } as unknown as UsageInput);
+    expect(bodies[0]?.provider).toBe('anthropic');
+  });
+
+  it('falls back to the model name only when nothing else identifies the vendor', async () => {
+    const { bodies, fetchImpl } = capture();
+    await postUsage('https://hub.local', 'tok', fetchImpl, {
+      ...INPUT,
+      model: { model: 'env-model' },
+    } as unknown as UsageInput);
+    expect(bodies[0]?.provider).toBe('env-model');
+  });
+});
+
+// A short-lived process exits before its last POST settles, and the row is
+// lost with no trace. flushUsageReports() is how a caller drains the queue.
+describe('usage report flush', () => {
+  it('waits for a scheduled report that has not settled yet', async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetchImpl = (async () => {
+      await gate;
+      return new Response('', { status: 202 });
+    }) as unknown as typeof fetch;
+
+    void reportUsageInBackground('https://hub.local', 'tok', fetchImpl, INPUT);
+    expect(pendingUsageReportCount()).toBe(1);
+
+    const flushed = flushUsageReports();
+    // Not settled yet: flush must still be waiting.
+    expect(pendingUsageReportCount()).toBe(1);
+    release?.();
+    await flushed;
+    expect(pendingUsageReportCount()).toBe(0);
+  });
+
+  it('resolves instead of rejecting when a report fails', async () => {
+    const fetchImpl = (async () => {
+      throw new Error('ECONNREFUSED');
+    }) as unknown as typeof fetch;
+
+    void reportUsageInBackground('https://hub.local', 'tok', fetchImpl, INPUT);
+    await expect(flushUsageReports()).resolves.toBeUndefined();
+    expect(pendingUsageReportCount()).toBe(0);
+  });
+
+  it('resolves immediately when nothing is pending', async () => {
+    await expect(flushUsageReports()).resolves.toBeUndefined();
   });
 });

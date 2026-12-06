@@ -304,7 +304,7 @@ export class ModelKit {
       {
         project,
         feature,
-        billingSource: model.source === 'byok' ? 'byok' : 'builtin',
+        billingSource: model.source === 'byok' ? 'org_own' : 'builtin',
         model,
         inputTokens: usage?.prompt_tokens,
         outputTokens: usage?.completion_tokens,
@@ -571,7 +571,12 @@ export type {
   WavData,
 } from './asr.js';
 
-export { postUsage, reportUsageInBackground } from './reporter.js';
+export {
+  flushUsageReports,
+  pendingUsageReportCount,
+  postUsage,
+  reportUsageInBackground,
+} from './reporter.js';
 export type { UsageDimensions } from './reporter.js';
 export { postKeyEvent } from './key-events.js';
 export {

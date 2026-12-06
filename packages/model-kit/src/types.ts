@@ -2,7 +2,7 @@
 
 export type Protocol = 'openai-compatible' | 'anthropic';
 export type Role = 'primary' | 'fallback';
-export type BillingSource = 'builtin' | 'byok';
+export type BillingSource = 'builtin' | 'org_own';
 
 export interface Pricing {
   input_usd_per_million?: number | undefined;
@@ -56,6 +56,9 @@ export interface AdapterConfig {
 // One entry in GET /pub/v1/models.
 export interface ProjectedModel {
   assignment_id: string;
+  // Absent from hubs older than the cost-board work; reporters fall back to
+  // the adapter dialect, then to the model name, so old hubs keep working.
+  provider?: string | undefined;
   alias: string | null;
   role: Role;
   modalities: string[];
@@ -132,6 +135,8 @@ export interface UsageSummary {
 // CamelCase view returned by the resolver.
 export interface ResolvedModel {
   assignmentId: string;
+  /** Vendor slug for usage reporting; undefined when an old hub omitted it. */
+  provider?: string | undefined;
   alias: string | null;
   role: Role;
   modalities: string[];
