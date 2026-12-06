@@ -199,14 +199,15 @@ export class ProjectRepository {
     return Number(result.changes) > 0;
   }
 
-  // Dependent rows that carry foreign keys without ON DELETE. The route
-  // refuses deletion while any exist so the owner removes tokens,
-  // assignments and billing periods explicitly instead of hitting a raw
-  // SQLite constraint 500.
+  // Dependent rows that would be orphaned or violate a foreign key when the
+  // project disappears. The route refuses deletion while any exist so the
+  // owner removes tokens / assignments / billing periods explicitly, and
+  // purges the append-only usage history with DELETE /:id/usage.
   dependentCounts(projectId: string): {
     tokens: number;
     assignments: number;
     billing_periods: number;
+    usage_events: number;
   } {
     const count = (table: string): number => {
       const row = this.db
@@ -218,7 +219,18 @@ export class ProjectRepository {
       tokens: count('tokens'),
       assignments: count('assignments'),
       billing_periods: count('billing_periods'),
+      usage_events: count('usage_events'),
     };
+  }
+
+  // The usage ledger is append-only for reporting; a project delete must not
+  // leave its rows pointing at a project that no longer exists. The owner
+  // purges them explicitly and the route audits how many disappeared.
+  deleteUsage(projectId: string): number {
+    const result = this.db
+      .prepare('DELETE FROM usage_events WHERE project_id = ?')
+      .run(projectId);
+    return Number(result.changes);
   }
 
   listTokens(projectId: string): TokenView[] {
@@ -263,6 +275,16 @@ export class ProjectRepository {
       .prepare('UPDATE tokens SET enabled = ? WHERE id = ?')
       .run(enabled ? 1 : 0, tokenId);
     return Number(result.changes) > 0;
+  }
+
+  // Owner-initiated token deletion. The owning project and hint are returned
+  // so the route can audit what disappeared; the plaintext token is never
+  // recoverable from the stored hash.
+  deleteToken(tokenId: string): { projectId: string; view: TokenView } | null {
+    const row = this.tokenRow(tokenId);
+    if (!row) return null;
+    this.db.prepare('DELETE FROM tokens WHERE id = ?').run(tokenId);
+    return { projectId: row.project_id, view: toTokenView(row) };
   }
 
   // Authenticate a plaintext project token. Succeeds only when the token and
