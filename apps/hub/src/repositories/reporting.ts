@@ -86,6 +86,12 @@ export interface CostAggregateRow {
   project: string;
   billing_source: string;
   day: string;
+  /**
+   * The calling surface (`cli.chat`, `embed`, ...). Part of the group-by so
+   * the dashboard can answer "which surface costs the most", which the
+   * project/model/day axes cannot.
+   */
+  feature: string;
   model: string;
   calls: number;
   input_tokens: number;
@@ -303,6 +309,7 @@ export class UsageRepository {
         `SELECT p.slug AS project,
                 u.billing_source AS billing_source,
                 date(u.ts) AS day,
+                u.feature AS feature,
                 u.model AS model,
                 COUNT(*) AS calls,
                 COALESCE(SUM(u.input_tokens), 0) AS input_tokens,
@@ -314,7 +321,7 @@ export class UsageRepository {
          FROM usage_events u
          JOIN projects p ON p.id = u.project_id
          ${where}
-         GROUP BY p.slug, u.billing_source, date(u.ts), u.model
+         GROUP BY p.slug, u.billing_source, date(u.ts), u.feature, u.model
          ORDER BY day DESC, project ASC, model ASC`,
       )
       .all(...params) as unknown as CostAggregateRow[];

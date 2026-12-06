@@ -40,7 +40,7 @@ const EXPECTED_TABLES = [
 
 // Bump when a migration is added. Kept as one constant so the ledger-size
 // assertions below do not each need editing.
-const MIGRATION_COUNT = 24;
+const MIGRATION_COUNT = 25;
 
 function freshDb(): DatabaseSync {
   return openDatabase(':memory:');

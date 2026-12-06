@@ -11,8 +11,11 @@ const assignmentId = z
 export const UsageReportSchema = z
   .object({
     project: z.string().min(1),
-    feature: z.string().min(1),
-    billing_source: z.enum(['builtin', 'byok']),
+    // A surface label, not free text: the cost board groups by it, so an
+    // unbounded string would let one caller fragment the chart with
+    // near-duplicates. 64 is well past the longest label in use (23).
+    feature: z.string().min(1).max(64),
+    billing_source: z.enum(['builtin', 'org_own']),
     billing_type: z.enum(['payg', 'subscription']).optional(),
     provider: z.string().min(1),
     model: z.string().min(1),

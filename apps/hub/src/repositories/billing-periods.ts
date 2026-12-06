@@ -31,7 +31,7 @@ export class BillingPeriodRepository {
    * aggregate + buildStatement pipeline: the two must agree to the micro.
    */
   billableByProject(window: CostAggregateWindow): BillableProjectRow[] {
-    const conditions: string[] = ["u.billing_source <> 'byok'"];
+    const conditions: string[] = ["u.billing_source <> 'org_own'"];
     const params: string[] = [];
     if (window.from) {
       conditions.push('u.ts >= ?');

@@ -72,7 +72,7 @@ function Buckets({ statement }: { statement: Statement }) {
           <td>{usd(statement.billable.amount_micros)}</td>
         </tr>
         <tr>
-          <td>byok（计量不计费）</td>
+          <td>org_own（组织自持 key，计量不计费）</td>
           <td>{tokens(statement.metered_only.calls)}</td>
           <td>{tokens(statement.metered_only.input_tokens)}</td>
           <td>{tokens(statement.metered_only.output_tokens)}</td>
@@ -158,7 +158,7 @@ export default function Billing() {
           <p style={{ fontSize: 22, fontFamily: 'var(--mono)', margin: '8px 0' }}>
             {usd(statement.billable.amount_micros)}
             <span className="dim" style={{ fontSize: 13, marginLeft: 8 }}>
-              （{tokens(statement.billable.calls)} 次调用，byok {tokens(statement.metered_only.calls)} 次仅计量）
+              （{tokens(statement.billable.calls)} 次调用，org_own {tokens(statement.metered_only.calls)} 次仅计量）
             </span>
           </p>
         )}
@@ -193,7 +193,7 @@ export default function Billing() {
                   <th>项目</th>
                   <th>调用</th>
                   <th>应计金额</th>
-                  <th>byok tokens（仅计量）</th>
+                  <th>org_own tokens（仅计量）</th>
                 </tr>
               </thead>
               <tbody>

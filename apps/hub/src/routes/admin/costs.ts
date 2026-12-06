@@ -34,7 +34,7 @@ interface CostCell {
 
 interface SourceSplit {
   builtin: CostCell;
-  byok: CostCell;
+  org_own: CostCell;
 }
 
 function emptyCell(): CostCell {
@@ -50,7 +50,7 @@ function emptyCell(): CostCell {
 }
 
 function emptySplit(): SourceSplit {
-  return { builtin: emptyCell(), byok: emptyCell() };
+  return { builtin: emptyCell(), org_own: emptyCell() };
 }
 
 function splitOf(map: Map<string, SourceSplit>, key: string): SourceSplit {
@@ -333,29 +333,40 @@ export function adminCostRoutes(
     const byProject = new Map<string, SourceSplit>();
     const byModel = new Map<string, SourceSplit>();
     const byDay = new Map<string, SourceSplit>();
+    // Feature is aggregated across projects on purpose: "which surface costs
+    // the most" is a portfolio question, and per-project detail already exists
+    // in by_project.
+    const byFeature = new Map<string, SourceSplit>();
     const totals = emptySplit();
 
     for (const row of rows) {
-      const withCost = row.billing_source !== 'byok';
+      const withCost = row.billing_source !== 'org_own';
       addTo(
-        splitOf(byProject, row.project)[row.billing_source === 'byok' ? 'byok' : 'builtin'],
+        splitOf(byProject, row.project)[row.billing_source === 'org_own' ? 'org_own' : 'builtin'],
         row,
         withCost,
       );
       addTo(
-        splitOf(byDay, row.day)[row.billing_source === 'byok' ? 'byok' : 'builtin'],
+        splitOf(byDay, row.day)[row.billing_source === 'org_own' ? 'org_own' : 'builtin'],
         row,
         withCost,
       );
       addTo(
         splitOf(byModel, `${row.project} / ${row.model}`)[
-          row.billing_source === 'byok' ? 'byok' : 'builtin'
+          row.billing_source === 'org_own' ? 'org_own' : 'builtin'
         ],
         row,
         withCost,
       );
       addTo(
-        totals[row.billing_source === 'byok' ? 'byok' : 'builtin'],
+        splitOf(byFeature, row.feature)[
+          row.billing_source === 'org_own' ? 'org_own' : 'builtin'
+        ],
+        row,
+        withCost,
+      );
+      addTo(
+        totals[row.billing_source === 'org_own' ? 'org_own' : 'builtin'],
         row,
         withCost,
       );
@@ -372,6 +383,15 @@ export function adminCostRoutes(
         const [project, model] = key.split(' / ');
         return { project, model, ...s };
       }),
+      by_feature: [...byFeature.entries()]
+        .map(([feature, s]) => ({ feature, ...s }))
+        // Most expensive surface first: the table exists to find the spender,
+        // not to browse an alphabetical list.
+        .sort(
+          (a, b) =>
+            b.builtin.cost_micros - a.builtin.cost_micros ||
+            b.builtin.calls - a.builtin.calls,
+        ),
       budgets: budgetWatermarkRows(repos, usageRepo),
     });
   });

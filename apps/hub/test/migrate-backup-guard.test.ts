@@ -171,7 +171,7 @@ describe('016 backup guard', () => {
     const dbPath = join(dir, 'model-hub.db');
     const db = openDatabase(dbPath);
 
-    expect(migrateUp(db)).toHaveLength(24);
+    expect(migrateUp(db)).toHaveLength(25);
     db.close();
   });
 });

@@ -241,11 +241,11 @@ describe('usage summary endpoint', () => {
     expect(data.unassigned_spent_micros).toBe(555);
   });
 
-  it('never counts byok spend against budgets', async () => {
+  it('never counts org_own spend against budgets', async () => {
     await report({
       project: 'zeus',
       feature: 'noul',
-      billing_source: 'byok',
+      billing_source: 'org_own',
       provider: 'ark',
       model: 'doubao-seed-1-6-250615',
       assignment_id: s.noulId,

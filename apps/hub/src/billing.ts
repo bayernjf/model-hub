@@ -4,12 +4,12 @@ import { ValidationError } from './validation.js';
 // Billing statement for one UTC calendar month (M-billing, T-B1-02).
 //
 // The meter already exists: `usage_events` records cost_micros per call and
-// the cost dashboard splits builtin from byok. What was missing is a
+// the cost dashboard splits builtin from org_own. What was missing is a
 // month-shaped view a customer can read as a bill.
 //
 // Two rules are copied from the existing dashboard on purpose, because a
 // bill that disagrees with the dashboard is worse than no bill:
-//   1. byok usage is METERED, never BILLED -- it is the customer's own key,
+//   1. org_own usage is METERED, never BILLED -- it is the customer's own key,
 //      so its money never passes through us.
 //   2. cost_micros is summed as stored; it is not recomputed here. Recomputing
 //      at report time would drift from what the ledger recorded.
@@ -48,14 +48,14 @@ export interface BillingBucket {
   output_tokens: number;
   cache_read_tokens: number;
   quantity: number;
-  /** Summed cost_micros. Always 0 for the metered-only (byok) bucket. */
+  /** Summed cost_micros. Always 0 for the metered-only (org_own) bucket. */
   amount_micros: number;
 }
 
 export interface BillingProjectLine {
   project: string;
   billable_micros: number;
-  /** byok tokens in this period; volume only, no money. */
+  /** org_own tokens in this period; volume only, no money. */
   metered_tokens: number;
   calls: number;
 }
@@ -65,7 +65,7 @@ export interface BillingModelLine {
   model: string;
   billable_micros: number;
   calls: number;
-  /** byok calls on this model; they cost nothing to bill but did happen. */
+  /** org_own calls on this model; they cost nothing to bill but did happen. */
   metered_calls: number;
 }
 
@@ -76,7 +76,7 @@ export interface BillingStatement {
   currency: 'USD';
   /** builtin usage: the part of the statement that carries a price. */
   billable: BillingBucket;
-  /** byok usage: same units, amount_micros pinned to 0 by definition. */
+  /** org_own usage: same units, amount_micros pinned to 0 by definition. */
   metered_only: BillingBucket;
   by_project: BillingProjectLine[];
   by_model: BillingModelLine[];
@@ -137,8 +137,8 @@ export function buildStatement(
       continue;
     }
 
-    const isByok = row.billing_source === 'byok';
-    addRow(isByok ? meteredOnly : billable, row, !isByok);
+    const isOrgOwn = row.billing_source === 'org_own';
+    addRow(isOrgOwn ? meteredOnly : billable, row, !isOrgOwn);
 
     const projectLine =
       byProject.get(row.project) ??
@@ -153,7 +153,7 @@ export function buildStatement(
         return line;
       })();
     projectLine.calls += row.calls;
-    if (isByok) {
+    if (isOrgOwn) {
       projectLine.metered_tokens += row.input_tokens + row.output_tokens + row.cache_read_tokens;
     } else {
       projectLine.billable_micros += Number(row.cost_micros) || 0;
@@ -174,7 +174,7 @@ export function buildStatement(
         return line;
       })();
     modelLine.calls += row.calls;
-    if (isByok) modelLine.metered_calls += row.calls;
+    if (isOrgOwn) modelLine.metered_calls += row.calls;
     else modelLine.billable_micros += Number(row.cost_micros) || 0;
   }
 
@@ -189,6 +189,6 @@ export function buildStatement(
     by_model: [...byModel.values()].sort((a, b) => b.billable_micros - a.billable_micros),
     excluded_rows: excluded,
     unattributed_rows: Math.max(0, Math.trunc(unattributedRows)),
-    note: 'byok usage is metered, not billed: its cost_micros never enters amount_micros',
+    note: 'org_own usage is metered, not billed: its cost_micros never enters amount_micros',
   };
 }

@@ -15,7 +15,7 @@ interface CostCell {
 
 interface SourceSplit {
   builtin: CostCell;
-  byok: CostCell;
+  org_own: CostCell;
 }
 
 interface CostsResponse {
@@ -23,6 +23,7 @@ interface CostsResponse {
   by_project: Array<{ project: string } & SourceSplit>;
   by_day: Array<{ day: string } & SourceSplit>;
   by_model: Array<{ project: string; model: string } & SourceSplit>;
+  by_feature: Array<{ feature: string } & SourceSplit>;
   budgets: BudgetRow[];
 }
 
@@ -222,8 +223,8 @@ function Row({ split }: { split: SourceSplit }) {
       <td>{split.builtin.reasoning_tokens}</td>
       <td>{split.builtin.cache_read_tokens}</td>
       <td>{usd(split.builtin.cost_micros)}</td>
-      <td>{split.byok.calls}</td>
-      <td>{split.byok.input_tokens + split.byok.output_tokens}</td>
+      <td>{split.org_own.calls}</td>
+      <td>{split.org_own.input_tokens + split.org_own.output_tokens}</td>
     </>
   );
 }
@@ -350,12 +351,12 @@ export default function Costs() {
               <td>{usd(data.totals.builtin.cost_micros)}</td>
             </tr>
             <tr>
-              <td>byok（用户自带 key）</td>
-              <td>{data.totals.byok.calls}</td>
-              <td>{data.totals.byok.input_tokens}</td>
-              <td>{data.totals.byok.output_tokens}</td>
-              <td>{data.totals.byok.reasoning_tokens}</td>
-              <td>{data.totals.byok.cache_read_tokens}</td>
+              <td>org_own（组织自持 key）</td>
+              <td>{data.totals.org_own.calls}</td>
+              <td>{data.totals.org_own.input_tokens}</td>
+              <td>{data.totals.org_own.output_tokens}</td>
+              <td>{data.totals.org_own.reasoning_tokens}</td>
+              <td>{data.totals.org_own.cache_read_tokens}</td>
               <td>—（用户自付）</td>
             </tr>
           </tbody>
@@ -374,8 +375,8 @@ export default function Costs() {
               <th>builtin 推理</th>
               <th>builtin 缓存读</th>
               <th>builtin 成本</th>
-              <th>byok 调用</th>
-              <th>byok tokens</th>
+              <th>org_own 调用</th>
+              <th>org_own tokens</th>
             </tr>
           </thead>
           <tbody>
@@ -395,6 +396,38 @@ export default function Costs() {
       </section>
 
       <section>
+        <h2>按调用面</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>调用面</th>
+              <th>builtin 调用</th>
+              <th>builtin 输入</th>
+              <th>builtin 输出</th>
+              <th>builtin 推理</th>
+              <th>builtin 缓存读</th>
+              <th>builtin 成本</th>
+              <th>org_own 调用</th>
+              <th>org_own tokens</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.by_feature.length === 0 && (
+              <tr>
+                <td colSpan={9}>暂无用量上报</td>
+              </tr>
+            )}
+            {data.by_feature.map((row) => (
+              <tr key={row.feature}>
+                <td className="mono">{row.feature}</td>
+                <Row split={row} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section>
         <h2>按项目</h2>
         <table>
           <thead>
@@ -406,8 +439,8 @@ export default function Costs() {
               <th>builtin 推理</th>
               <th>builtin 缓存读</th>
               <th>builtin 成本</th>
-              <th>byok 调用</th>
-              <th>byok tokens</th>
+              <th>org_own 调用</th>
+              <th>org_own tokens</th>
             </tr>
           </thead>
           <tbody>
@@ -471,7 +504,7 @@ export default function Costs() {
                         {row.percent === null
                           ? '（零预算分配，任何 builtin 花费都会超限）'
                           : `（已用 ${usd(row.spent_micros)}，预算 ${usd(row.daily_budget_micros)}）`}
-                        {' '}· 预算只覆盖 hub builtin 调用，不含 BYOK key
+                        {' '}· 预算只覆盖 hub builtin 调用，不含产品侧 BYOK key
                       </td>
                     </tr>
                   )}
@@ -495,8 +528,8 @@ export default function Costs() {
               <th>builtin 推理</th>
               <th>builtin 缓存读</th>
               <th>builtin 成本</th>
-              <th>byok 调用</th>
-              <th>byok tokens</th>
+              <th>org_own 调用</th>
+              <th>org_own tokens</th>
             </tr>
           </thead>
           <tbody>

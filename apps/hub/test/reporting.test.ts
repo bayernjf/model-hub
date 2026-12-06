@@ -154,10 +154,35 @@ describe('usage reporting', () => {
     expect(events[0]?.cost_micros ?? 0).toBeGreaterThan(0);
   });
 
-  it('records null cost for byok usage', async () => {
+  it('accepts a long but bounded feature label and rejects one past the cap', async () => {
+    // Historical rows carry 20+ surfaces whose longest label is 23 chars, so
+    // the cap exists to stop unbounded free text, not to police a charset.
+    const longButLegal = await report({
+      ...validUsage,
+      assignment_id: s.assignmentId,
+      feature: 'f'.repeat(64),
+    });
+    expect(longButLegal.status).toBe(200);
+
+    const tooLong = await report({
+      ...validUsage,
+      assignment_id: s.assignmentId,
+      feature: 'f'.repeat(65),
+    });
+    expect(tooLong.status).toBe(400);
+
+    const empty = await report({
+      ...validUsage,
+      assignment_id: s.assignmentId,
+      feature: '',
+    });
+    expect(empty.status).toBe(400);
+  });
+
+  it('records null cost for org_own usage', async () => {
     const res = await report({
       ...validUsage,
-      billing_source: 'byok',
+      billing_source: 'org_own',
       assignment_id: s.assignmentId,
     });
     expect(res.status).toBe(200);
