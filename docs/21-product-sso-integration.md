@@ -75,10 +75,10 @@ CLI 起一个 loopback 监听，打开浏览器到 authorize。hub 发现没有�
 
 ## 5. 用 kit 接线（推荐）
 
-`@model-hub/model-kit/auth` 已经把协议包完，产品只需要决定「怎么触发登录」和「token 存哪」。
+`@bayjf/model-kit/auth` 已经把协议包完，产品只需要决定「怎么触发登录」和「token 存哪」。
 
 ```ts
-import { createSsoClient, createPkcePair } from '@model-hub/model-kit/auth';
+import { createSsoClient, createPkcePair } from '@bayjf/model-kit/auth';
 
 const sso = createSsoClient({
   hubUrl: 'http://127.0.0.1:8791',
@@ -96,7 +96,7 @@ const tokens = await sso.exchangeCode(code, pkce.verifier);
 守路由：
 
 ```ts
-import { createUserAuthMiddleware } from '@model-hub/model-kit/auth';
+import { createUserAuthMiddleware } from '@bayjf/model-kit/auth';
 
 const guard = createUserAuthMiddleware({
   verifyKey: process.env.USER_IDENTITY_VERIFY_KEY!,

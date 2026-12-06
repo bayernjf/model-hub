@@ -325,7 +325,7 @@ hub 无邮件通道。首版：**owner 用 CLI 脚本重置**（对齐 `agent-wo
 
 ### 7.1 kit 子路径
 
-`@model-hub/model-kit/auth` 导出（已实现，见 `packages/model-kit/src/auth.ts`）：
+`@bayjf/model-kit/auth` 导出（已实现，见 `packages/model-kit/src/auth.ts`）：
 
 ```ts
 // 纯函数验签（本地，不依赖 hub 在线）
@@ -498,7 +498,7 @@ hub 侧的保证：`usage_events.user_id` nullable（见 §3.2）；project toke
 
 ### 9.2 auriga 试点：模型侧已接入（2026-12-06）
 
-auriga 换掉了自研的 `src/model/hub.ts`（131 行），改用 `@model-hub/model-kit` 提供目录、解析、凭证与上报，**但保留了自己的 OpenAI-compatible driver**。
+auriga 换掉了自研的 `src/model/hub.ts`（131 行），改用 `@bayjf/model-kit` 提供目录、解析、凭证与上报，**但保留了自己的 OpenAI-compatible driver**。
 
 **为什么不直接用 kit 的 `chat`/`stream`**：kit 的 driver 只读 `content` 和 `delta`（源码里 `tool_call` 出现 0 次），而 auriga 是 agent harness，核心就是 tool call loop。kit 拿不出 tool_calls，这条路走不通。所以分层是——kit 给「hub 欠产品的四样东西」，driver 仍归产品。这也是 §7.3「hub 只提供接口和规范」在代码上的落地形态。
 

@@ -1,13 +1,13 @@
 # Releasing model-kit
 
 **2026-12-06 起口径变更**：TypeScript 客户端 `packages/model-kit` 改为发
-**npm 公开包** `@model-hub/model-kit`（决策见 bayjf
+**npm 公开包** `@bayjf/model-kit`（决策见 bayjf
 `docs/tier0/Tier0-model-hub接入策略与统一身份决策-2026-12-06.md` §2.7）。
 原来的 git-tag 依赖不再作为新接入的推荐方式——它要求消费方并排 clone 本仓，
 CI 里也得两仓并列。Python 客户端 `clients/python` 仍走 git tag（是否发
 PyPI 未决）。
 
-## Publishing `@model-hub/model-kit`
+## Publishing `@bayjf/model-kit`
 
 ```bash
 cd packages/model-kit
@@ -40,12 +40,12 @@ npm publish --access public --registry=https://registry.npmjs.org/
 ### pnpm projects (agent-world, job-agent, future pnpm apps)
 
 ```jsonc
-"@model-hub/model-kit": "git+ssh://git@github.com:bayernjf/model-hub.git#vX.Y.Z&path:/packages/model-kit"
+"@bayjf/model-kit": "git+ssh://git@github.com:bayernjf/model-hub.git#vX.Y.Z&path:/packages/model-kit"
 ```
 
 - The `&path:/packages/model-kit` fragment is **pnpm-only**. Without it, pnpm
   (and npm) unpack the repo root, which is the private workspace root package,
-  and `@model-hub/model-kit` cannot be resolved.
+  and `@bayjf/model-kit` cannot be resolved.
 - pnpm runs the package's `prepare` script after the clone; `prepare` builds
   `dist/` on the fly (typescript and @types/node are declared as the package's
   own devDependencies, so the fetch builds standalone).
@@ -83,5 +83,5 @@ unsupported syntax.
    git push origin vX.Y.Z
    ```
 4. Smoke-test the coordinates above in a throwaway project: install from the
-   tag, then `import { initModelKit } from '@model-hub/model-kit'` and
+   tag, then `import { initModelKit } from '@bayjf/model-kit'` and
    `import model_hub_client` must resolve.

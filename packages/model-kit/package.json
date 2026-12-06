@@ -1,5 +1,5 @@
 {
-  "name": "@model-hub/model-kit",
+  "name": "@bayjf/model-kit",
   "version": "0.5.0",
   "description": "Project-side client for model-hub: pull and cache the projected catalog, resolve models by alias/modality/role, run L3/L4 connection tests, and report usage.",
   "type": "module",

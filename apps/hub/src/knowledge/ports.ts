@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { initModelKit, type ModelKit } from '@model-hub/model-kit';
+import { initModelKit, type ModelKit } from '@bayjf/model-kit';
 import type { HubConfig } from '../config.js';
 import type { KnowledgePorts, KnowledgePortsResolver } from './service.js';
 

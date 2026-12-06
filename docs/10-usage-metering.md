@@ -9,7 +9,7 @@
 ## 1. 结论先行
 
 1. **调用方需要改代码，但只需要改一次。** model-hub 是控制面，不是推理代理：它只下发 `base_url + api_key + model`，调用方拿到后直连厂商。请求不经过 hub，hub 不可能自动知道一次调用发生了什么。
-2. **推荐把上报收敛到 `@model-hub/model-kit` 的 reporter。** 已经通过 model-kit 的 `chat` / `stream` / `embed` / `image` / `video` / `tts` / `asr` 调用的项目，升级依赖并补齐调用面标签即可；auriga 这类自己实现适配器的项目，接一个薄 reporter，不需要重写模型层。
+2. **推荐把上报收敛到 `@bayjf/model-kit` 的 reporter。** 已经通过 model-kit 的 `chat` / `stream` / `embed` / `image` / `video` / `tts` / `asr` 调用的项目，升级依赖并补齐调用面标签即可；auriga 这类自己实现适配器的项目，接一个薄 reporter，不需要重写模型层。
 3. **不建议为了统计把 hub 改成推理代理。** 代理确实能做到“调用方零改动”，但要接管流式转发、密钥注入、错误重试、配额与延迟，属于架构级改动；当前只为 usage 不值得。
 4. **来源由 project token 决定，不由请求体里的 `project` 决定。** auriga 要用自己的 `auriga` 项目 token；如果和别的产品共用 token，用量会记到共享项目名下，无法区分来源。
 
@@ -322,7 +322,7 @@ auriga 不适合直接换成完整 model-kit：model-kit 当前没有 tool calli
 import {
   createUsageReporter,
   type UsageEvent,
-} from '@model-hub/model-kit/reporter';
+} from '@bayjf/model-kit/reporter';
 
 const reporter = createUsageReporter({
   hubUrl,
@@ -396,7 +396,7 @@ reporter.report({
 
 ### Phase 1：契约与共享 reporter（model-hub）
 
-- 新增 `@model-hub/model-kit/reporter` 子路径导出，复用 `postUsage`。
+- 新增 `@bayjf/model-kit/reporter` 子路径导出，复用 `postUsage`。
 - 补 `createUsageReporter`、`UsageEvent` 类型、错误回调。
 - 补 `provider` 投影字段。
 - 测试：wire shape、fire-and-forget、错误不抛出、字段映射。

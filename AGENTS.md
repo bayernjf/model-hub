@@ -51,7 +51,7 @@ model-hub/
 │       │   └── auth/            # 管理会话与 project token（M1）
 │       └── web/                 # Astro SSR 页面 + React 岛（M2，git 内独立构建）
 ├── packages/
-│   └── model-kit/       # @model-hub/model-kit：项目侧 TS 客户端
+│   └── model-kit/       # @bayjf/model-kit：项目侧 TS 客户端
 └── contracts/           # 下发契约 JSON Schema/OpenAPI（W1-1 起）
 ```
 
