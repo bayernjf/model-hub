@@ -18,7 +18,7 @@
 | MH-08 | project delete 的 identity FK 清理 | done | p2 | self | 已修（commits `ee038b6` / `70e918d`）：新建项目默认归 `default` org；project 删除事务级联删除 `product_access` / `service_credentials`；全量 55 文件 / 514 项 + typecheck/build 全绿；真实容器冒烟通过（临时项目 → product_access → DELETE 200 → GET 404）；已推送 | `apps/hub/src/repositories/projects.ts` + `apps/hub/test/projects-crud.test.ts` | 2026-12-06 |
 | MH-09 | 拆分 agent-world / atlas project | done | p2 | self | hub 侧完成：新建 `agent-world`（`prj_5fc6ed22e720cc68a8671a7e44869127`）与 `atlas`（`prj_18ffbdc957812fadd8ad3beee7aa9bcb`），各复制 tier0-local 3 条 assignment，签发新 token 写入两仓 `.env`（0600）；两仓容器已 `--force-recreate`，env 与容器 token 一致，新 token 于 14:46 last_used（catalog 3 models）；首次真实调用后确认 usage 落到新 project；已推送 | 两仓 `.env` + hub admin API | 2026-12-06 |
 | MH-10 | 统一身份 hub 侧（真 SSO） | done | p1 | self | 8 个 auth 端点（注册/登录/刷新/登出/会话等）+ 7 个管理面端点（users / orgs / 授权 / 停用）+ `/users` `/orgs` 页面；一次注册全产品通，企业按 org 授权写进 `aud`；migration 019-024；实机闭环（`aud=[]` → 授权 → `aud=["auriga"]` → 撤销 → 停用 403） | `apps/hub/src/routes/auth.ts` + `apps/hub/src/routes/admin/identity.ts` | 2026-12-06 |
-| MH-11 | 产品侧接统一身份 | planned | p1 | self | auriga 已有浏览器登录（`model-kit/auth`）；其余产品仍是各自一套 | `packages/model-kit/src/auth.ts` | 2026-12-06 |
+| MH-11 | 产品侧接统一身份 | in_progress | p1 | self | hub 侧自举已补齐（`/signin` + authorize 浏览器分流，2026-12-07）；auriga 仍是唯一接入产品，其余各自一套。接入指南见 `docs/21-product-sso-integration.md` | `docs/21-product-sso-integration.md` | 2026-12-07 |
 | MH-12 | usage 读面与供应商归因 | done | p2 | self | 投影补 `provider` slug（`PROJECTION_SCHEMA_VERSION` 触发 revision bump）+ `by_feature` 聚合 + `flushUsageReports()`；真实链路实测 `provider=ark-plan`（此前回退成 model 名，历史 642 行脏数据按文档不回填）；kit 新增 3 个导出符号，版本仍 0.4.0 | `apps/hub/src/projection.ts` + `apps/hub/test/costs.test.ts` | 2026-12-06 |
 <!-- /tier0:todos -->
 
@@ -60,7 +60,7 @@ ASR 探测实现见 `probeAsrWs`（`apps/hub/src/connection-test.ts:395`），�
 
 ## 当前状态
 
-Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用量账本三块。blocker 仍为 `MH-02`（视频 L2 方言复测，prod）；planned 为 `MH-03`（生产部署）、`MH-11`（产品侧接 SSO）。`MH-06` / `MH-10` / `MH-12` 已于 2026-12-06 交付并推送。
+Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用量账本三块。blocker 仍为 `MH-02`（视频 L2 方言复测，prod）；planned 为 `MH-03`（生产部署）；`MH-11`（产品侧接 SSO）进行中，hub 侧自举已完成、待接第二个产品。`MH-06` / `MH-10` / `MH-12` 已于 2026-12-06 交付并推送。
 
 ## 文档地图
 
