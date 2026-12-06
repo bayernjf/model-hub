@@ -58,6 +58,14 @@ npm publish --access public --registry=https://registry.npmjs.org/
 npm i @bayjf/model-kit@^0.5.0      # pnpm add / bun add 同理
 ```
 
+包是 **ESM-only**（`"type": "module"`，`exports` 只声明 `import`）。CJS 侧
+`require('@bayjf/model-kit')` 会报 `ERR_PACKAGE_PATH_NOT_EXPORTED`，要用
+`await import()`；真要给 CJS 消费者用，得加 dual build，不是改一行 exports。
+
+0.5.0 已验证：`import` 主入口 35 个导出、`./auth` 子路径 5 个导出
+（`createSsoClient` / `createUserAuthMiddleware` / `createPkcePair` /
+`verifyUserToken` / `UserAuthError`），tarball 65 文件。
+
 ### pnpm projects (agent-world, job-agent) — 兜底
 
 ```jsonc
