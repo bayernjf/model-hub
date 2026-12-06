@@ -446,17 +446,29 @@ hub 侧的保证：`usage_events.user_id` nullable（见 §3.2）；project toke
 
 ## 九、实施顺序
 
-| 步 | 内容 | 验收 |
-|---|---|---|
-| 1 | migration 020–024：users / organizations / memberships / product_access / sessions / auth_codes + 现有表挂 org_id | migration 在容器内应用成功；现有 6 project 归 default org；4 provider `org_id = NULL` |
-| 2 | hub auth 端点 + 密码哈希 + token 签发 + 中心 cookie | curl 注册/登录/refresh/logout/whoami 全通 |
-| 3 | `/auth/authorize` + `/pub/v1/auth/token` + redirect_uri 白名单 + PKCE | 手动跑通授权码流程 |
-| 4 | kit `auth` 子路径 + 验签中间件 + SSO client | kit 单测覆盖验签失败/aud 不匹配/exp 过期 |
-| 5 | auriga 试点接入（联调产品） | 注册 → 登录 → 刷新 → 登出；`/costs` 可见 auriga usage |
-| 6 | org 隔离读面过滤 + assignment 跨 org 校验 | 跨 org assignment 被拒；投影不泄漏 |
-| 7 | 其余产品迁移（zeus → job-agent → commerce → atlas → loom → agent-world） | 每个产品走 §7.2 checklist |
+| 步 | 内容 | 验收 | 状态 |
+|---|---|---|---|
+| 1 | migration 019–024：users / organizations / memberships / product_access / sessions / auth_codes + 现有表挂 org_id | migration 在容器内应用成功；现有 6 project 归 default org；4 provider `org_id = NULL` | **已完成 2026-12-06** |
+| 2 | hub auth 端点 + 密码哈希 + token 签发 + 中心 cookie | curl 注册/登录/refresh/logout/whoami 全通 | **已完成**（`ceb826d`） |
+| 3 | `/auth/authorize` + `/pub/v1/auth/token` + redirect_uri 白名单 + PKCE | 手动跑通授权码流程 | **已完成**（`ceb826d`） |
+| 4 | kit `auth` 子路径 + 验签中间件 + SSO client | kit 单测覆盖验签失败/aud 不匹配/exp 过期 | **已完成**（`87c5c76`） |
+| 5 | auriga 试点接入（联调产品） | 注册 → 登录 → 刷新 → 登出；`/costs` 可见 auriga usage | 未开始 |
+| 6 | org 隔离读面过滤 + assignment 跨 org 校验 | 跨 org assignment 被拒；投影不泄漏 | 未开始 |
+| 7 | 其余产品迁移（zeus → job-agent → commerce → atlas → loom → agent-world） | 每个产品走 §7.2 checklist | 未开始 |
 
-**前置**：`019_service_credentials.sql` 尚未在容器内应用，migration 要从 019 补跑起。容器镜像需重新 build。
+### 9.1 步骤 1 的实测结果（2026-12-06）
+
+- 镜像重建：`model-hub:latest`（旧镜像留作 `model-hub:pre-identity-20261206` 供回滚）
+- 迁移前备份：`model-hub.pre-019-20261206-111952.db`（volume 内）+ `backups/model-hub.pre-019-20261206.db`（host，17 表 / 19 条 ledger / 660 行 usage）
+- 应用结果：`019_service_credentials, 020_identity_core, 021_identity_session, 022_org_columns, 023_org_backfill, 024_usage_user_dim` 六条全成功
+- 数据核对：ledger 25 条（24 文件，`012` 占两条）；7 张新表齐；1 个 `default` org（enterprise）；6 project 全归它、0 未归；4 provider 全 `org_id = NULL`（平台代付）；usage 660 行全归 org 且 `user_id` 全 NULL；`product_access` 6 条
+- 端点实测：注册 201 / 登录 200 / whoami 200（aud 覆盖 6 产品）/ refresh 轮换 / 旧 refresh 重放 400 / logout 204 / logout 后 refresh 400
+- SSO 实测（用 auriga 真实 project token）：`/auth/authorize` 302 带 code + state 回传 / token 兑换 200 且 PKCE 校验通过 / code 重放 400 且撤销全部 session / 无 cookie 时回 `login_required`
+- 回归：`/pub/v1/models`（auriga 2 model，revision 91）与 `/pub/v1/usage/summary` 行为不变；9 个既有 token 全部有效
+- 测试数据已清理：users / memberships / sessions / auth_codes 归零，仅保留 `default` org 与其 6 条 `product_access`
+- 环境变量：容器新增 `USER_IDENTITY_SIGNING_KEY`（.env，43 字符），compose 已接引用
+
+**回滚路径**：`docker tag model-hub:pre-identity-20261206 model-hub:latest && docker compose up -d`，再用 host 备份覆盖 volume 内 db。注意 020–024 只加表加列加 trigger，回滚镜像后旧代码不认识这些列，但不会报错。
 
 ---
 

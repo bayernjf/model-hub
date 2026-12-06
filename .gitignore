@@ -22,3 +22,6 @@ backups/
 *.egg-info/
 __pycache__/
 *.pyc
+
+# Local env backups carry plaintext secrets; never commit them.
+.env.bak*
