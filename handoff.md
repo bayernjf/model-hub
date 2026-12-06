@@ -23,6 +23,7 @@
 | MH-11 | 产品侧接统一身份 | open | p1 | self | hub 侧自举已补齐（`/signin` + authorize 浏览器分流）+ 回调白名单可经 `PATCH /api/admin/projects/{id}` 登记（前端此前只能改库）；job-agent 已以第三个 provider 接入并用真实 provider 跑通授权码换身份，未做产品 UI 登录页 | `docs/21-product-sso-integration.md` | 2026-12-07 |
 | MH-12 | usage 读面与供应商归因 | done | p2 | self | 投影补 `provider` slug（`PROJECTION_SCHEMA_VERSION` 触发 revision bump）+ `by_feature` 聚合 + `flushUsageReports()`；真实链路实测 `provider=ark-plan`（此前回退成 model 名，历史 642 行脏数据按文档不回填）；kit 新增 3 个导出符号，版本仍 0.4.0 | `apps/hub/src/projection.ts` + `apps/hub/test/costs.test.ts` | 2026-12-06 |
 | MH-13 | model-kit 发布 npm 包 | done | p1 | self | `@bayjf/model-kit@0.5.0` 已发布到 npm（scope 由 `@model-hub` 改为 `@bayjf`：npm 上 `model-hub` 名字属他人）；仓库内 import / workspace / 文档同步改名；`RELEASING.md` 记录认证坑（`NPM_CONFIG_USERCONFIG` 指向沙箱 npmrc，`npm whoami` 报 E401 但 token 有效，发布须显式传 `--//registry.npmjs.org/:_authToken`）；token 为 bypass-2FA granular（2027-01 起被 npm 撤销，届时改 OTP 或 Trusted Publishing） | `packages/model-kit/package.json` + `RELEASING.md` | 2026-12-07 |
+| MH-14 | usage 完整性 G1–G4 | done | p2 | self | G1 失败上报（4xx/5xx 原码、auriga 超时 499、传输层 0；请求未发出不记）、G2 `cached_tokens`、G3 `reasoning_tokens`、G4 `AURIGA_USAGE_FEATURE` 可配；auriga commit `808f764`，model-hub `ea7967a`；实跑 rowid 713–716；报告称 auriga 714/80，本次复跑 usage/kit-adapter 31 项全过 | `docs/24-usage-integrity-2026-12-07.md` §九 + auriga `docs/2026-12-07-usage-integrity.md` | 2026-12-07 |
 <!-- /tier0:todos -->
 
 > 2026-12-03 blocker 分层：`MH-02` = `prod`（Agnes 视频真实生成复测，挡对外/上生产；本地核心模型网关不依赖）。`MH-03` 为 planned 后置。跨 Tier 汇总见 `bayjf/docs/TIER-BLOCKERS.md`。
@@ -102,7 +103,7 @@ agent-world / atlas），回调白名单只登记了 3 个（job-agent、loom、
 
 ## 当前状态
 
-Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用量账本三块。blocker 仍为 `MH-02`（视频 L2 方言复测，prod）；planned 为 `MH-03`（生产部署）；`MH-11`（产品侧接 SSO）进行中：hub 侧自举与回调白名单登记已完成，job-agent 为第二个接入产品。`MH-06` / `MH-10` / `MH-12` 已于 2026-12-06 交付并推送；`MH-13` 于 2026-12-07 交付——`@bayjf/model-kit@0.5.0` 已上 npm，Tier 0 各产品统一依赖形态（`file:` / vendor tgz / git commit → npm）成为可能，尚未逐个改。2026-12-07 追加可用面验收：本地自用可交付，对外产品还差公网部署与多产品身份接入（详见上一节）。
+Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用量账本三块。blocker 仍为 `MH-02`（视频 L2 方言复测，prod）；planned 为 `MH-03`（生产部署）；`MH-11`（产品侧接 SSO）进行中：hub 侧自举与回调白名单登记已完成，job-agent 为第二个接入产品。`MH-06` / `MH-10` / `MH-12` 已于 2026-12-06 交付并推送；`MH-13` 于 2026-12-07 交付——`@bayjf/model-kit@0.5.0` 已上 npm，Tier 0 各产品统一依赖形态（`file:` / vendor tgz / git commit → npm）成为可能，尚未逐个改；`MH-14`（usage 完整性 G1–G4）同日闭环。2026-12-07 追加可用面验收：本地自用可交付，对外产品还差公网部署与多产品身份接入（详见上一节）。
 
 ## 文档地图
 
@@ -113,6 +114,15 @@ Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用�
 
 - 最近 5 条变更保留在本文件；更早记录滚入 `docs/handoff-archive-YYYY-MM-DD.md`。
 - 归档文件冻结只读，不再追加新决策。
+
+## 2026-12-07 用量完整性 G1–G4 闭环
+
+- G1 失败上报：`reportSuccess` / `reportFailure` 拆分；provider 4xx/5xx 记原状态码，auriga 自身超时 499，DNS/连接层失败 0；请求没发出不记（无 token 可记，记 0 是噪声）。
+- G2/G3：解析 `prompt_tokens_details.cached_tokens` 与 `completion_tokens_details.reasoning_tokens`；`ark-code-latest` 实测两者都有值（rowid 713–716）。
+- G4：`AURIGA_USAGE_FEATURE` 可配，eval 子进程自动传 `eval`；`chat` 与 `dream` 两值实测落库。
+- 证据：auriga `808f764`（12 文件，+372/−47）；model-hub `ea7967a`（报告 §九）。报告称 auriga tsc 0 / 714 passed（80 files）；本次只复跑 `usage` + `kit-adapter` 31 项，全过。
+- **口径更正**：`/costs` 无窗口累计为 711 次调用（input 543,528 / output 332,682 / cache 29,611 / reasoning 1,068 / 1,923,914 micros）；2026-12-06 UTC 单日窗口为 57 次。此前汇报里的“当日 710 次”是累计口径，不是单日。
+- **工作区状态**：auriga 另有未提交的 hooks 改动（`src/cli.ts`、`src/host/{runtime,acp/server}.ts`、`src/loop/loop.ts`、`src/tools/executor.ts`、`src/host/hooks/`、`tests/hooks.test.ts`），不属于 `808f764`；未动。
 
 ## 2026-12-06 管理面删除能力（P1）
 
