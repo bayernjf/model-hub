@@ -1,6 +1,6 @@
 # Tier 0 统一接入规范（model-hub 作为唯一控制面）
 
-- **状态**：依赖形态已全部统一；身份接入 4/5（2026-12-07）
+- **状态**：依赖形态已全部统一；身份接入 5/5（2026-12-07，atlas 已接通）
 - **目标**：Tier 0 所有产品在"模型调用"与"用户身份"两件事上只认 model-hub，产品侧不再各写一套
 - **权威设计**：`bayjf/docs/tier0/Tier0-model-hub接入策略与统一身份决策-2026-12-06.md`
 
@@ -9,7 +9,7 @@
 | 线 | 统一到什么 | 完成度 |
 |---|---|---|
 | A. 依赖形态 | npm 一律 `@bayjf/model-kit@^0.5.0`；Python 一律 `model-hub-client@python-client-v0.3.0` | npm 5/5，Python 2/2（tag 已发，未上 PyPI） |
-| B. 身份接入 | 一律走 hub 的 `/pub/v1/auth/*` + `/auth/authorize` | 4/5 已接（auriga、commerce、agent-world、loom）；zeus 无用户面 |
+| B. 身份接入 | 一律走 hub 的 `/pub/v1/auth/*` + `/auth/authorize` | 5/5 已接（auriga、commerce、agent-world、loom、atlas）；zeus 无用户面 |
 
 ## 二、A 线：依赖形态
 
@@ -46,7 +46,7 @@ import { createSsoClient } from '@bayjf/model-kit/auth'; // 身份子路径，5 
 
 | 仓 | 当前坐标 | 状态 |
 |---|---|---|
-| atlas | `git = github.com/bayjf/model-hub.git, tag = "python-client-v0.3.0"` | 已改 |
+| atlas | `git = github.com/bayernjf/model-hub.git, tag = "python-client-v0.3.0"` | 已改（锁已重解到 v0.3.0） |
 | loom | 同上（Dockerfile 同步改 tag 直装） | 已改 |
 
 `model-hub-client` 0.3.0 补了 `model_hub_client/auth.py`：`create_pkce_pair` / `SsoClient`
@@ -94,7 +94,7 @@ GET  /auth/authorize           浏览器授权页（302 到 hub 的 /signin）
 | agent-world | apps/web（Vite SPA）+ Hono server | 本地邮箱密码（JWT cookie） | npm ✅ | **已通** | 实测通过：`/api/auth/model-hub/*`，hub 身份按 email 建本地账号 |
 | loom | frontend + FastAPI | staff API key（门控默认关） | Python ✅ | **已通（入口）** | 登录入口与会话已落，未接管 rbac 门控（门控开启时再映射角色） |
 | zeus | packages/zeus-client | 无用户面，只有 project token | npm ✅ | 不需要 | 服务身份形态，A 线已统一 |
-| atlas | CLI | 无 | Python ✅ | 未接 | CLI 需回环回调；auriga 已有先例，可照抄 |
+| atlas | FastAPI + frontend（Vite/React） | 本地 IAM 账号（`atlas_session`，12h） | Python ✅ | **已通** | 实测通过：`/api/auth/model-hub/{status,login,callback}` 换出 `atlas_session`，`/api/auth/me` 回 hub 身份；旧账号登录并行保留 |
 | themis | CLI | 无 | 无 LLM 调用 | 不需要 | — |
 | argus | Desktop + Ops | 无 | 无 LLM 调用 | 不需要 | — |
 
@@ -113,7 +113,7 @@ GET  /auth/authorize           浏览器授权页（302 到 hub 的 /signin）
 2. **agent-world**（web 面独立，改动面小）
 3. **loom**（要等 Python client 补 auth）
 4. **zeus**（先确认有没有登录面）
-5. **atlas**（随 Python client）
+5. **atlas**（Python client 0.3.0 + FastAPI 并行登录腿，2026-12-07 已通）
 
 ## 五、不在本规范内
 
