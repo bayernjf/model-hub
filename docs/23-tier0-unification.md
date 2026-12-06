@@ -1,6 +1,6 @@
 # Tier 0 统一接入规范（model-hub 作为唯一控制面）
 
-- **状态**：依赖形态已统一（2026-12-07）；身份接入按本表逐个推进
+- **状态**：依赖形态已全部统一；身份接入 4/5（2026-12-07）
 - **目标**：Tier 0 所有产品在"模型调用"与"用户身份"两件事上只认 model-hub，产品侧不再各写一套
 - **权威设计**：`bayjf/docs/tier0/Tier0-model-hub接入策略与统一身份决策-2026-12-06.md`
 
@@ -8,8 +8,8 @@
 
 | 线 | 统一到什么 | 完成度 |
 |---|---|---|
-| A. 依赖形态 | npm 一律 `@bayjf/model-kit@^0.5.0`；Python 一律 `model-hub-client` | npm 4/4，Python 2/2 未发包 |
-| B. 身份接入 | 一律走 hub 的 `/pub/v1/auth/*` + `/auth/authorize` | 1/6 已接（auriga CLI） |
+| A. 依赖形态 | npm 一律 `@bayjf/model-kit@^0.5.0`；Python 一律 `model-hub-client@python-client-v0.3.0` | npm 5/5，Python 2/2（tag 已发，未上 PyPI） |
+| B. 身份接入 | 一律走 hub 的 `/pub/v1/auth/*` + `/auth/authorize` | 4/5 已接（auriga、commerce、agent-world、loom）；zeus 无用户面 |
 
 ## 二、A 线：依赖形态
 
@@ -42,17 +42,18 @@ import { createSsoClient } from '@bayjf/model-kit/auth'; // 身份子路径，5 
 
 验证：auriga 706/707（1 条 `eval-repo` 为改动前就红的基线）、zeus 3053、commerce 735、agent-world server 1565。
 
-### Python 项目（未统一，缺发布）
+### Python 项目（已统一到 tag）
 
-| 仓 | 当前坐标 | 问题 |
+| 仓 | 当前坐标 | 状态 |
 |---|---|---|
-| atlas | `git = model-hub.git, tag = "v0.2.0", subdirectory = "clients/python"` | 锁定旧 tag |
-| loom | `path = "../../model-hub/clients/python", editable = true` | 必须并排 clone |
+| atlas | `git = github.com/bayjf/model-hub.git, tag = "python-client-v0.3.0"` | 已改 |
+| loom | 同上（Dockerfile 同步改 tag 直装） | 已改 |
 
-`model-hub-client` 版本 0.2.0，**未发 PyPI**，且 `model_hub_client/` 只有 `client.py` / `cache.py`，
-**没有 auth 模块**（无 PKCE、无 authorize）。所以 Python 产品目前只能消费模型能力，接不了统一身份。
+`model-hub-client` 0.3.0 补了 `model_hub_client/auth.py`：`create_pkce_pair` / `SsoClient`
+（authorize_url、exchange_code、refresh、logout、whoami）/ `verify_user_token`（HS256），
+纯标准库、无第三方依赖，16 个 pytest 全过。tag `python-client-v0.3.0` 已推 origin。
 
-统一 Python 侧需要三步：补 auth 模块 → 发 PyPI（或打 `python-client-v0.3.0` tag）→ 两仓改坐标。
+**未发 PyPI**：git tag 是当前分发口径；PyPI 发布待 owner 拍板（同 npm 的发布流程）。
 
 ## 三、B 线：身份接入
 
@@ -89,11 +90,11 @@ GET  /auth/authorize           浏览器授权页（302 到 hub 的 /signin）
 | 产品 | 有用户面 | 现有登录体系 | 依赖 | 身份接入 | 下一步 |
 |---|---|---|---|---|---|
 | auriga | CLI | 无 | npm ✅ | **已通**（授权码换身份实测） | 保持 |
-| commerce | ops-console（Astro 多页） | 无（只有 service-identity） | npm ✅ | 未接 | 新建 auth 模块 + 登录页 + 保护 `/app/*` |
-| agent-world | apps/web | 无 | npm ✅ | 未接 | 同上 |
-| loom | frontend | 有设计、未实现 | Python path | 未接 | 先补 Python client auth |
-| zeus | packages/zeus-client | 未确认 | npm ✅ | 未接 | 先确认是否有登录面 |
-| atlas | CLI | 无 | Python git tag | 未接 | Python client auth 后接 |
+| commerce | ops-console（Astro SSR） | 本地 owner/operator 账号 | npm ✅ | **已通** | 实测通过：`/auth/model-hub/*` 换出本地 session，`/app/products` 200 |
+| agent-world | apps/web（Vite SPA）+ Hono server | 本地邮箱密码（JWT cookie） | npm ✅ | **已通** | 实测通过：`/api/auth/model-hub/*`，hub 身份按 email 建本地账号 |
+| loom | frontend + FastAPI | staff API key（门控默认关） | Python ✅ | **已通（入口）** | 登录入口与会话已落，未接管 rbac 门控（门控开启时再映射角色） |
+| zeus | packages/zeus-client | 无用户面，只有 project token | npm ✅ | 不需要 | 服务身份形态，A 线已统一 |
+| atlas | CLI | 无 | Python ✅ | 未接 | CLI 需回环回调；auriga 已有先例，可照抄 |
 | themis | CLI | 无 | 无 LLM 调用 | 不需要 | — |
 | argus | Desktop + Ops | 无 | 无 LLM 调用 | 不需要 | — |
 
