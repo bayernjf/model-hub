@@ -345,3 +345,29 @@ input, select, textarea {
   .identity-table--orgs td:nth-child(2) { display: none; }
   .identity-table { min-width: 0; }
 }
+
+/* SSO 回调白名单编辑区：在项目展开行里，位于 token 列表上方。 */
+.redirect-uris {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 8px 4px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  margin-bottom: 4px;
+}
+.redirect-uris__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.redirect-uris textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+  font-size: 12px;
+  line-height: 1.6;
+}
