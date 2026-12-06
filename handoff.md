@@ -45,6 +45,19 @@ ASR 探测实现见 `probeAsrWs`（`apps/hub/src/connection-test.ts:395`），�
 本文件记录 M7 收尾的工程进展；设计事实仍以 bayjf `docs/tier0/` 文档为准。
 
 
+## 2026-12-07 身份链路首次真实跑通
+
+身份面此前只有端点与点对点验证，`users` 表为 0 行：没有任何账号真正注册过。
+今天用真实请求跑了一遍，结论是链路可用，不需要改代码。
+
+- `POST /pub/v1/auth/register`（personal）→ 201，建 `usr_0798655e…` 与 `personal-b603b5a9` org，
+  返回的 access token 里 `aud` 已含全部 7 个产品（个人桶自动全开，符合既定口径）。
+- `POST /pub/v1/auth/login` → 200；`GET /pub/v1/whoami` 返回 user / org / memberships（role=owner）/ aud。
+- 留下的测试账号：`e2e@model-hub.local`（personal）。密码不入文档，存在本地；
+  它的用途是每次升级后回归身份端点，**不要删除**。
+- 未验证：企业注册 → `aud=[]` → 授权 → 重新登录拿到 `aud=["auriga"]` 这一段是此前会话做的，
+  这次没有复跑；浏览器 PKCE 回环（`auriga auth login`）也未跑，需要人工点授权页。
+
 ## 当前状态
 
 Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用量账本三块。blocker 仍为 `MH-02`（视频 L2 方言复测，prod）；planned 为 `MH-03`（生产部署）、`MH-11`（产品侧接 SSO）。`MH-06` / `MH-10` / `MH-12` 已于 2026-12-06 交付并推送。
