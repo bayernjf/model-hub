@@ -6,9 +6,18 @@
 
 ## 结论
 
-**成功路径是完整的：一次模型调用 = 一行 `usage_events`，输入/输出 token、成本、HTTP 状态、时间戳全部落库，多轮调用逐轮记账，实测 1:1 无丢失、无重复。**
+**一次模型调用 = 一行 `usage_events`。成功/失败、输入/输出/缓存/推理 token、成本、HTTP 状态、场景标签全部落库，多轮调用逐轮记账，实测 1:1 无丢失、无重复。**
 
-**失败路径和细分字段有缺口，共 4 项：**
+首次实测发现 4 个缺口，**同日已全部修复并复测通过**（见 §九）；缺口全部在 auriga 侧，hub 侧能力本来就有：
+
+| # | 缺口 | 状态 |
+|---|---|---|
+| G1 | 调用失败（provider 5xx / 超时 / 网络断）产品侧完全不上报 | **已修**：`reportFailure` 按真实状态码补记；5xx=503、超时=499、传输层=0，未发出请求=不记 |
+| G2 | `cache_read_tokens` 恒 0 | **已修**：解析 `prompt_tokens_details.cached_tokens`，实测 6968 / 7424 |
+| G3 | `reasoning_tokens` 恒 null | **已修**：解析 `completion_tokens_details.reasoning_tokens`，实测 15 / 51 |
+| G4 | `feature` 恒 `"chat"` | **已修**：`AURIGA_USAGE_FEATURE` 可配，eval 子进程自动传 `eval`，实测 `chat` 与 `dream` 两值落库 |
+
+下面 §一–§八 是首次实测（修复前）的原始记录，保留以便对照；§九 是修复后的复测。
 
 | # | 缺口 | 影响 | 归属 |
 |---|---|---|---|
@@ -182,6 +191,73 @@ where rowid > ?
 ```
 
 本报告所有增量数字均用 `rowid` 口径，未使用时间窗口。
+
+## 九、修复后复测（同日）
+
+修复落在 auriga（`src/model/{kit,usage,openai}.ts`、`src/types.ts`、`src/cli.ts`、`src/cli/eval.ts`、`src/memory/dream.ts`、`src/analysis/model-proposal.ts`）。
+
+### 9.1 缓存与推理 token（G2/G3）
+
+同一 prompt 连跑两次，第二次起命中 provider 缓存：
+
+```
+rowid 713  input 7428  output 55  cache_read 6968  reasoning 39   200
+rowid 714  input 7428  output 37  cache_read 7427  reasoning 21   200
+```
+
+`ark-code-latest` **确认返回** `prompt_tokens_details.cached_tokens` 与 `completion_tokens_details.reasoning_tokens` —— 首次实测留下的"provider 是否支持未知"到此有答案：支持。
+
+### 9.2 feature 可配（G4）
+
+```
+rowid 715  feature=chat   input 7425  output 31  cache_read 6968  reasoning 15
+rowid 716  feature=dream  input 7425  output 67  cache_read 7424  reasoning 51
+```
+
+第二条通过 `AURIGA_USAGE_FEATURE=dream` 指定，落库即 `dream`。`--eval` 跑评测时子进程自动带 `eval`。
+
+### 9.3 失败上报（G1）
+
+用一个本地探针（`/pub/v1/models` 正常、`/v1/chat/completions` 固定 503）替掉 hub 地址，跑一次真实 CLI：
+
+```
+CLI 输出：model request failed: 503 {"error":{"message":"upstream exploded"}}
+上报体：  {"http_status":503,"input_tokens":0,"output_tokens":0,
+          "cache_read_tokens":0,"reasoning_tokens":null,
+          "cached":false,"degraded":false,"feature":"chat",...}
+```
+
+失败调用现在会记一行、`http_status=503`、不计费。状态码语义：
+
+| 情形 | 上报状态 |
+|---|---|
+| provider 返回 4xx/5xx | 该状态码 |
+| auriga 自身请求超时 | 499 |
+| DNS/连接层失败（无 HTTP 响应） | 0 |
+| 目录解析失败、协议不支持（请求没发出） | **不记**（无 token 可记，记 0 是噪声） |
+
+### 9.4 复测判定（取代 §八）
+
+| 维度 | 状态 |
+|---|---|
+| 成功调用逐次记账 | ✅ 1:1，含多轮 |
+| token 数（输入/输出） | ✅ |
+| 缓存 token | ✅ provider 有值即落库 |
+| 推理 token | ✅ provider 有值即落库 |
+| 成本 | ✅ |
+| HTTP 状态 | ✅ 成功与失败都记 |
+| 场景维度（feature） | ✅ chat / dream / eval 可配 |
+| 多产品隔离 | ✅ 按 `project_id` |
+
+**一句话：现在正常对话、异常、缓存、推理、场景五个维度都是完整的。**
+
+### 9.5 验证门
+
+| 项 | 结果 |
+|---|---|
+| auriga `tsc --noEmit` / `tsc -p tsconfig.build.json` | 0 error |
+| auriga `vitest run` | 714 passed（80 files） |
+| 新增单测 | 失败上报 503、未发出请求不记、cache/reasoning 透传、parseUsage 两字段、addUsage 累加 |
 
 ## 八、对「完整」的判定
 
