@@ -16,6 +16,7 @@
 | [`10-usage-metering.md`](10-usage-metering.md) | Usage 计量与成本可观测性设计（草案：调用明细、问答汇总、产品归因、看板） |
 | [`20-unified-identity.md`](20-unified-identity.md) | 统一身份（真 SSO）：中心会话 + 授权码 + 产品本地会话；users/orgs/memberships/sessions/auth_codes；org 隔离 |
 | [`21-product-sso-integration.md`](21-product-sso-integration.md) | 产品侧接入统一身份的落地指南：分工、三种形态、kit 用法、错误码、已验证清单 |
+| [`22-acceptance-2026-12-07.md`](22-acceptance-2026-12-07.md) | 验收报告：服务/管理台/网关/身份的实测口径、6 项脏数据问题、对外交付缺口 |
 | [`backup-restore.md`](backup-restore.md) | 备份与恢复（model-hub） |
 | [`billing-model.md`](billing-model.md) | 账单口径（metering → billing） |
 | [`cost-governance.md`](cost-governance.md) | 成本治理（Cost Governance，PRD F6 / M5） |
