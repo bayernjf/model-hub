@@ -207,8 +207,8 @@ trace t1
 |---|---|
 | `project` | 项目 slug；hub 以 token 为准，body 仅作契约兼容 |
 | `feature` | 调用面标签；建议 `<surface>.<operation>` |
-| `billing_source` | `builtin`（hub 分配、owner 付费）或 `byok`（用户自带 key） |
-| `provider` | 厂商标识，例如 `ark`；v1 允许用 adapter dialect 兜底 |
+| `billing_source` | `builtin`（hub 分配、owner 付费）或 `org_own`（org 自持 key，只计量不计费）。`byok` 是**产品侧**概念：key 留在产品侧、不上报 hub 的调用不产生事件 |
+| `provider` | 厂商标识（slug），由 `/pub/v1/models` 投影下发；兜底顺序为投影 `provider` → `adapter.dialect` → `model`。v1 之前没有投影字段，回退到 model 名导致 `provider == model` 的历史脏行 |
 | `model` | 实际执行的模型名 |
 | `http_status` | 厂商 HTTP 状态；失败调用也要记 |
 | `cached` | 是否命中缓存；没有缓存语义时填 `false` |
@@ -274,7 +274,7 @@ auriga CLI 一次成功调用：
 - **一次厂商尝试一行。** 流式调用只在最终 usage 帧到达后写一行；不要每个 chunk 写一行。
 - **失败也写。** 请求已到达厂商但返回 4xx/5xx，写一行，tokens 为 0，`http_status` 记错误；本地参数校验失败、未发出请求的调用不写。
 - **没有 usage 就写 0。** 不要用字符数或猜测值冒充 token；`cost_micros` 由 hub 根据 assignment pricing 计算。
-- **BYOK 只计量不计费。** `billing_source=byok` 时 hub 保留 token 数，但 `cost_micros` 为 null；这是现有账单口径。
+- **org_own 只计量不计费。** `billing_source=org_own` 时 hub 保留 token 数，但 `cost_micros` 为 null。产品侧自带 key 的调用按约定不上报，因此不使用这个桶。
 - **不写正文。** 不发送 prompt、completion、工具参数、文件路径、用户标识。
 
 ## 6. 调用方接入方案
@@ -356,8 +356,8 @@ reporter.report({
 
 现有 `usage_events` 已覆盖 v1 的核心字段，因此 v1 **不需要数据库迁移**。需要补的是读面和目录投影：
 
-1. `GET /api/admin/costs` 增加 `by_feature` 聚合（calls、input/output/cache/reasoning tokens、quantity、cost），成本页增加“按调用面”表。当前只有 project / model / day，feature 只在 CSV 里能看到。
-2. `/pub/v1/models` 的 `ProjectedModel` 增加 `provider`（厂商 slug/名称）。当前只有 `adapter`、`litellm_id`，客户端上报 `provider` 时只能猜；补上后，看板可按厂商聚合。
+1. `GET /api/admin/costs` 增加 `by_feature` 聚合（calls、input/output/cache/reasoning tokens、quantity、cost），成本页增加“按调用面”表。**已实现**：响应字段 `by_feature`，按 builtin 成本降序。
+2. `/pub/v1/models` 的 `ProjectedModel` 增加 `provider`（厂商 slug/名称）。**已实现**：`provider` 取 `preset_id ?? name`，小写化并把非字母数字折叠成 `-`（`Ark Plan · Voice` → `ark-plan-voice`）。投影形状变化由 `PROJECTION_SCHEMA_VERSION` 触发一次 revision bump，避免客户端按 revision 缓存旧结构。
 3. `POST /pub/v1/usage` 保持现有行为：token 鉴权、assignment 归属校验、服务端算价、预算水位。可以补一个请求体 `project` 与 token 项目不一致时的 warning（不拒绝，保持兼容）。
 
 ### 7.2 v1.5：问答汇总（需要迁移）
