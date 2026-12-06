@@ -6,7 +6,7 @@ import type { CostAggregateWindow } from './reporting.js';
 // reproducible view over usage_events (T-B1-02); this repository snapshots it
 // into billing_periods so a bill can be issued from a stable row.
 
-/** One project's billable amount inside a window (byok excluded). */
+/** One project's billable amount inside a window (org_own excluded). */
 export interface BillableProjectRow {
   project_id: string;
   amount_micros: number;

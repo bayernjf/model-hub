@@ -357,7 +357,7 @@ export default function Costs() {
               <td>{data.totals.org_own.output_tokens}</td>
               <td>{data.totals.org_own.reasoning_tokens}</td>
               <td>{data.totals.org_own.cache_read_tokens}</td>
-              <td>—（用户自付）</td>
+              <td>—（组织自付）</td>
             </tr>
           </tbody>
         </table>
