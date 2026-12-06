@@ -1,3 +1,4 @@
+import { validateRedirectUriPattern } from './auth/redirect-uri.js';
 // Lightweight server-side input validation for admin endpoints. W2-2 replaces
 // the overlay/model validation with zod strict schemas; these baseline
 // validators cover providers and projects.
@@ -126,6 +127,29 @@ function validateProviderFields(
   return out;
 }
 
+// An empty list is meaningful: it withdraws every callback the product had, so
+// SSO for that product stops rather than falling back to anything.
+function validateRedirectUris(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    throw new ValidationError('allowed_redirect_uris', 'must be an array of strings');
+  }
+  if (raw.length > 20) {
+    throw new ValidationError('allowed_redirect_uris', 'at most 20 entries');
+  }
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') {
+      throw new ValidationError('allowed_redirect_uris', 'entries must be strings');
+    }
+    const problem = validateRedirectUriPattern(item);
+    if (problem !== null) {
+      throw new ValidationError('allowed_redirect_uris', `${JSON.stringify(item)}: ${problem}`);
+    }
+    if (!out.includes(item)) out.push(item);
+  }
+  return out;
+}
+
 export function validateProviderCreate(body: unknown): ValidatedProviderCreate {
   return validateProviderFields(asRecord(body), false) as unknown as ValidatedProviderCreate;
 }
@@ -162,6 +186,9 @@ function validateProjectFields(
     out.display_name = requiredString(body, 'display_name', 100);
   if (body.enabled !== undefined)
     out.enabled = optionalBoolean(body, 'enabled');
+  if (body.allowed_redirect_uris !== undefined) {
+    out.allowed_redirect_uris = validateRedirectUris(body.allowed_redirect_uris);
+  }
 
   return out;
 }

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { parseRedirectUriList } from '../auth/redirect-uri.js';
 import { maskSecret } from '../crypto/mask.js';
 import { newId, nowIso } from '../ids.js';
 
@@ -9,6 +10,8 @@ interface ProjectRow {
   display_name: string;
   enabled: number;
   org_id: string | null;
+  /** Raw JSON array string as stored in SQLite; parsed by parseRedirectUriList. */
+  allowed_redirect_uris: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -34,6 +37,8 @@ export interface ProjectView {
    * Usage writes copy it so a report is attributable to an org without a join.
    */
   org_id: string | null;
+  /** SSO 回调白名单；null/空表示该产品还不能走授权码流程。 */
+  allowed_redirect_uris: string[];
   created_at: string;
   updated_at: string;
 }
@@ -59,6 +64,8 @@ export interface ProjectCreate {
 export interface ProjectUpdate {
   display_name?: string;
   enabled?: boolean;
+  /** SSO 回调白名单；写库前已由 validateRedirectUriPattern 逐个校验。 */
+  allowed_redirect_uris?: string[];
 }
 
 export class SlugConflictError extends Error {
@@ -85,6 +92,7 @@ function toProjectView(row: ProjectRow): ProjectView {
     display_name: row.display_name,
     enabled: row.enabled === 1,
     org_id: row.org_id ?? null,
+    allowed_redirect_uris: parseRedirectUriList(row.allowed_redirect_uris),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -204,6 +212,10 @@ export class ProjectRepository {
     if (patch.display_name !== undefined)
       assign('display_name', patch.display_name);
     if (patch.enabled !== undefined) assign('enabled', patch.enabled ? 1 : 0);
+    if (patch.allowed_redirect_uris !== undefined) {
+      // Stored as the same JSON array string the identity repository reads.
+      assign('allowed_redirect_uris', JSON.stringify(patch.allowed_redirect_uris));
+    }
 
     if (sets.length > 0) {
       sets.push('updated_at = ?');

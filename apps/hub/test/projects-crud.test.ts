@@ -84,6 +84,96 @@ describe('projects CRUD', () => {
     expect(body.project.display_name).toBe('Zeus Renamed');
   });
 
+  it('registers SSO callback URIs and reports them back', async () => {
+    const { app } = makeTestApp();
+    const cookie = await login(app);
+    const id = await createProject(app, cookie);
+
+    const res = await app.request(`/api/admin/projects/${id}`, {
+      method: 'PATCH',
+      headers: jsonHeaders(cookie),
+      body: JSON.stringify({
+        allowed_redirect_uris: [
+          'http://127.0.0.1:*/auth/model-hub/callback',
+          'https://zeus.example.com/auth/callback',
+          'https://zeus.example.com/auth/callback',
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      project: { allowed_redirect_uris: string[] };
+    };
+    // Duplicates collapse; order is preserved so the list stays readable.
+    expect(body.project.allowed_redirect_uris).toEqual([
+      'http://127.0.0.1:*/auth/model-hub/callback',
+      'https://zeus.example.com/auth/callback',
+    ]);
+
+    const listed = await app.request('/api/admin/projects', {
+      headers: jsonHeaders(cookie),
+    });
+    const listBody = (await listed.json()) as {
+      projects: { slug: string; allowed_redirect_uris: string[] }[];
+    };
+    expect(listBody.projects[0]?.allowed_redirect_uris).toHaveLength(2);
+  });
+
+  it('rejects callback URIs that could leak a code off-host', async () => {
+    const { app } = makeTestApp();
+    const cookie = await login(app);
+    const id = await createProject(app, cookie);
+
+    const attempts = [
+      'http://evil.example.com/callback',
+      'https://evil.example.com/callback#frag',
+      'http://127.0.0.1:9000/callback', // not a wildcard-port pattern, still fine alone
+    ];
+    for (const uri of attempts.slice(0, 2)) {
+      const res = await app.request(`/api/admin/projects/${id}`, {
+        method: 'PATCH',
+        headers: jsonHeaders(cookie),
+        body: JSON.stringify({ allowed_redirect_uris: [uri] }),
+      });
+      expect(res.status, uri).toBe(400);
+    }
+
+    const wildcardOnRemoteHost = await app.request(
+      `/api/admin/projects/${id}`,
+      {
+        method: 'PATCH',
+        headers: jsonHeaders(cookie),
+        body: JSON.stringify({
+          allowed_redirect_uris: ['https://evil.example.com:*/callback'],
+        }),
+      },
+    );
+    expect(wildcardOnRemoteHost.status).toBe(400);
+  });
+
+  it('clears every callback URI when given an empty list', async () => {
+    const { app } = makeTestApp();
+    const cookie = await login(app);
+    const id = await createProject(app, cookie);
+
+    await app.request(`/api/admin/projects/${id}`, {
+      method: 'PATCH',
+      headers: jsonHeaders(cookie),
+      body: JSON.stringify({
+        allowed_redirect_uris: ['https://zeus.example.com/auth/callback'],
+      }),
+    });
+    const res = await app.request(`/api/admin/projects/${id}`, {
+      method: 'PATCH',
+      headers: jsonHeaders(cookie),
+      body: JSON.stringify({ allowed_redirect_uris: [] }),
+    });
+    const body = (await res.json()) as {
+      project: { allowed_redirect_uris: string[] };
+    };
+    expect(body.project.allowed_redirect_uris).toEqual([]);
+  });
+
   it('deletes a project', async () => {
     const { app } = makeTestApp();
     const cookie = await login(app);
