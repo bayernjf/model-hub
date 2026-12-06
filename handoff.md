@@ -61,9 +61,48 @@ ASR 探测实现见 `probeAsrWs`（`apps/hub/src/connection-test.ts:395`），�
 - 未验证：企业注册 → `aud=[]` → 授权 → 重新登录拿到 `aud=["auriga"]` 这一段是此前会话做的，
   这次没有复跑；浏览器 PKCE 回环（`auriga auth login`）也未跑，需要人工点授权页。
 
+## 2026-12-07 可用面验收
+
+对着活容器（`127.0.0.1:8791`，healthy）核了一遍「能不能当产品用」。数据来自
+`/data/model-hub.db` 只读查询与端点实测，不是文档转述。
+
+**服务面**：`/healthz` 200（`{"status":"ok","service":"model-hub"}`）；`/login` 200；
+`/signin` 200（用户 SSO 页）；`/portal` 未登录 302。
+
+**模型网关（正在被真实使用）**：24 小时 46 次调用 / 303,649 tokens，全部来自
+`auriga`，模型 `ark-code-latest`，`billing_source=builtin`；`usage_events` 累计 700 行。
+
+**身份面**：6 个入口逐个打过，返回都符合"端点活、只是缺参数"：
+
+| 入口 | 无参响应 |
+|---|---|
+| `POST /pub/v1/auth/register` | 400 |
+| `POST /pub/v1/auth/login` | 401 `invalid_credentials` |
+| `GET /auth/authorize` | 400 |
+| `POST /pub/v1/auth/token` | 401 |
+| `POST /pub/v1/auth/refresh` | 400 |
+| `GET /pub/v1/whoami` | 401 |
+
+注意路径是 `/pub/v1/auth/*`，不是 `/api/auth/*`；`app.ts` 同时挂了 `/auth/*` 浏览器分流，
+所以 curl 直接打 `/api/auth/*` 会 404。
+
+**库内计数**：1 user（`e2e@model-hub.local`）、2 org、1 membership、7 sessions、
+3 auth_codes、12 product_access、10 token、7 project。
+
+**产品面**：7 个 project 齐全（zeus / job-agent / tier0-local / loom / auriga /
+agent-world / atlas），回调白名单只登记了 3 个（job-agent、loom、auriga），其余 4 个 null。
+
+**结论分两层**：
+
+- **本地自用：可交付。** 模型网关 + 身份中心都能跑，多产品共用 provider/assignment/token
+  已经工作，SSO 授权码链路有真实痕迹（3 条 auth_code、7 个 session）。
+- **对外产品：还不行。** 没有公网部署（`MH-03` 仍 planned，只绑 `127.0.0.1`）；真实用户
+  只有 1 个，注册/找回/多用户隔离没被第二个人验证过；产品侧身份只有 auriga（CLI）和
+  job-agent（Tier 1）接了代码，commerce / agent-world / loom 只有白名单没有接入。
+
 ## 当前状态
 
-Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用量账本三块。blocker 仍为 `MH-02`（视频 L2 方言复测，prod）；planned 为 `MH-03`（生产部署）；`MH-11`（产品侧接 SSO）进行中：hub 侧自举与回调白名单登记已完成，job-agent 为第二个接入产品。`MH-06` / `MH-10` / `MH-12` 已于 2026-12-06 交付并推送；`MH-13` 于 2026-12-07 交付——`@bayjf/model-kit@0.5.0` 已上 npm，Tier 0 各产品统一依赖形态（`file:` / vendor tgz / git commit → npm）成为可能，尚未逐个改。
+Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用量账本三块。blocker 仍为 `MH-02`（视频 L2 方言复测，prod）；planned 为 `MH-03`（生产部署）；`MH-11`（产品侧接 SSO）进行中：hub 侧自举与回调白名单登记已完成，job-agent 为第二个接入产品。`MH-06` / `MH-10` / `MH-12` 已于 2026-12-06 交付并推送；`MH-13` 于 2026-12-07 交付——`@bayjf/model-kit@0.5.0` 已上 npm，Tier 0 各产品统一依赖形态（`file:` / vendor tgz / git commit → npm）成为可能，尚未逐个改。2026-12-07 追加可用面验收：本地自用可交付，对外产品还差公网部署与多产品身份接入（详见上一节）。
 
 ## 文档地图
 
