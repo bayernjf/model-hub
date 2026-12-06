@@ -453,6 +453,7 @@ hub 侧的保证：`usage_events.user_id` nullable（见 §3.2）；project toke
 | 3 | `/auth/authorize` + `/pub/v1/auth/token` + redirect_uri 白名单 + PKCE | 手动跑通授权码流程 | **已完成**（`ceb826d`） |
 | 4 | kit `auth` 子路径 + 验签中间件 + SSO client | kit 单测覆盖验签失败/aud 不匹配/exp 过期 | **已完成**（`87c5c76`） |
 | 5 | auriga 试点接入（联调产品） | 注册 → 登录 → 刷新 → 登出；`/costs` 可见 auriga usage | **模型侧已完成 2026-12-06；登录未做** |
+| 5.5 | hub 身份管理面 `/api/admin/users`、`/api/admin/orgs`、`PUT /api/admin/orgs/:id/product-access` | 注册企业用户默认零授权 → admin 授权 → 该用户重新登录后 `aud` 出现该产品；停用账号后登录 403 且会话清空 | **已完成 2026-12-06** |
 | 6 | org 隔离读面过滤 + assignment 跨 org 校验 | 跨 org assignment 被拒；投影不泄漏 | 未开始 |
 | 7 | 其余产品迁移（zeus → job-agent → commerce → atlas → loom → agent-world） | 每个产品走 §7.2 checklist | 未开始 |
 
@@ -525,3 +526,34 @@ org_id=org_00000000000000000000000000000001  user_id=null
 **同轮修掉的 hub 缺陷**：`usage_events` 的 `org_id`/`user_id` 列在 023/024 加好并回填了存量 660 行，但**写入路径从没写过这两列**，迁移后每条新上报都是 `org_id = NULL`，会从所有 org 维度汇总里漏掉。已补 `ProjectView.org_id` 暴露 + `POST /pub/v1/usage` 落库（`22a2020`）。
 
 **仍未做**：`auriga auth login`（loopback + PKCE，§7.3）。它不阻塞模型链路——§7.4 要求「未登录必须继续可用」，当前正是这个状态。
+
+### 9.3 步骤 5.5：身份管理面（2026-12-06）
+
+`apps/hub/src/routes/admin/identity.ts`，挂在 `/api/admin` 下，全部走 `requireAdmin` + `writeAudit`：
+
+| 端点 | 作用 | 权限 |
+|---|---|---|
+| `GET /users` | 用户列表，内联其所属 org（slug/role） | admin |
+| `GET /users/:id` | 单用户 + orgs + 活跃 session 列表 | admin |
+| `PATCH /users/:id` | 只允许改 `status`（`active\|disabled`）；停用时同时撤销该用户全部 session | owner |
+| `DELETE /users/:id/sessions` | 强制下线（不动密码、不禁用账号） | owner |
+| `GET /orgs` | org 列表，带成员数与已授权产品数 | admin |
+| `GET /orgs/:id` | 全部产品 × enabled 矩阵 + 成员列表（不只列已授权项） | admin |
+| `PUT /orgs/:id/product-access` | body `{project_ids: [...]}`，**replace 语义**；有未知 project id 则整体 400 且不写入 | admin |
+
+**为什么 `PUT` 是 replace 而不是 append**：授权的真相是「这个 org 现在能用哪几个产品」，如果做成增量，撤回就必须再加一个 DELETE，而「撤回」正是最容易被漏掉的那个操作。
+
+**闭环实测**（容器内，2026-12-06）：
+
+1. 企业注册 `201`，`org=e2e-demo-co`，`aud=[]`——企业组织**默认零产品授权**
+2. `GET /api/admin/orgs/:id` → 成员 1、产品 6、已授权 0
+3. `PUT product-access {[auriga]}` → `200`，`allowed_products=["auriga"]`
+4. 该用户重新登录 → `aud=["auriga"]`（授权在签发时进入 token，不需要改中间件）
+5. `PUT product-access {[]}` → 重新登录 `aud=[]`（撤销即时生效）
+6. `PATCH user {disabled}` → `200`，之后登录 `403`，旧 refresh token `400`（session 已随停用清空）
+
+测试 `apps/hub/test/identity-admin.test.ts` 10 例；`npm test` 全量 509 通过。
+
+**已知边界**：撤销授权不影响已签发的 access token，它最长还能活 900 秒（TTL 上限即暴露窗口）。要立即失效只能靠停用账号，或等后续加 token 黑名单——当前按「900 秒可接受」处理。
+
+**尚未做**：`apps/hub/web` 下没有 users/orgs 页面，管理面目前只有 API。

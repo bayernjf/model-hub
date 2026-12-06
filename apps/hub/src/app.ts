@@ -36,6 +36,7 @@ import { adminBillingRoutes } from './routes/admin/billing.js';
 import { adminKnowledgeRoutes } from './routes/admin/knowledge.js';
 import { adminPortalRoutes } from './routes/admin/portal.js';
 import { sessionRoutes } from './routes/admin/session.js';
+import { adminIdentityRoutes } from './routes/admin/identity.js';
 import { pubRoutes } from './routes/pub.js';
 import { authRoutes } from './routes/auth.js';
 import { knowledgeRoutes } from './routes/knowledge.js';
@@ -131,6 +132,10 @@ export function createApp(
     projectRepo,
   }));
   app.route('/api/admin', adminBillingRoutes(config, usageRepo, billingPeriodRepo));
+  app.route(
+    '/api/admin',
+    adminIdentityRoutes(config, db, identityRepo, projectRepo),
+  );
   app.route('/api/admin', adminPortalRoutes(config, overrides.portalFetch ?? fetch));
   app.route(
     '/api/admin',
