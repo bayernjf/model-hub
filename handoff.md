@@ -16,6 +16,7 @@
 | MH-06 | Usage 上报统一接入 | planned | p2 | self | 评审 `docs/10-usage-metering.md`，拍板“一产品一 project”、调用明细+问答汇总范围 | `docs/10-usage-metering.md` | 2026-12-06 |
 | MH-07 | 管理面删除能力（token / assignment / usage） | done | p2 | self | token DELETE、assignment 单条 DELETE、usage 依赖计数 + purge；项目删除在 usage 未清时 409；commits `e018d31` / `e339ffc` / `b9cb40d`；全量 55 文件 / 513 项 + typecheck 全绿；**smoke-proj 已于 2026-12-06 清理完成**（5 assignments / 2 tokens / 6 usage / 1 product_access，项目 GET 404）；未 push | `apps/hub/src/routes/admin/projects.ts` + `apps/hub/src/routes/admin/assignments.ts` + `apps/hub/src/repositories/projects.ts` | 2026-12-06 |
 | MH-08 | project delete 的 identity FK 清理 | done | p2 | self | 已修（commits `ee038b6` / `70e918d`）：新建项目默认归 `default` org；project 删除事务级联删除 `product_access` / `service_credentials`；全量 55 文件 / 514 项 + typecheck/build 全绿；真实容器冒烟通过（临时项目 → product_access → DELETE 200 → GET 404）；未 push | `apps/hub/src/repositories/projects.ts` + `apps/hub/test/projects-crud.test.ts` | 2026-12-06 |
+| MH-09 | 拆分 agent-world / atlas project | open | p2 | self | hub 侧完成：新建 `agent-world`（`prj_5fc6ed22e720cc68a8671a7e44869127`）与 `atlas`（`prj_18ffbdc957812fadd8ad3beee7aa9bcb`），各复制 tier0-local 3 条 assignment，签发新 token 写入两仓 `.env`（0600），投影验证 `project=agent-world/atlas`；**产品容器仍加载旧 token，需 recreate 后生效并验证 usage 归因** | 两仓 `.env` + hub admin API | 2026-12-06 |
 <!-- /tier0:todos -->
 
 > 2026-12-03 blocker 分层：`MH-02` = `prod`（Agnes 视频真实生成复测，挡对外/上生产；本地核心模型网关不依赖）。`MH-03` 为 planned 后置。跨 Tier 汇总见 `bayjf/docs/TIER-BLOCKERS.md`。
@@ -63,6 +64,7 @@ Tier 0 模型枢纽本地闭环；当前 blocker 为 `MH-02`（视频 L2 方言�
 - 验证：typecheck + 55 文件 / 513 项全绿；commits `e018d31` / `e339ffc` / `b9cb40d`。
 - 2026-12-06 清理实跑：smoke-proj（`prj_6cc0aed63d47127835aa8d8ae3b2ab99`）删除 5 assignments、2 tokens、purge 6 usage；首次 project DELETE 因残留 `product_access` 行触发 FK 500，直接 SQL 删除该行后 project DELETE 200、GET 404。
 - MH-08 已修（commits `ee038b6` / `70e918d`）：新建项目默认归 `default` org（否则 `org_id` NULL 会脱离租户归因）；project 删除事务级联删除 `product_access` / `service_credentials`，不再因残留授权行触发 FK 500。全量 55 文件 / 514 项 + typecheck/build 全绿；真实容器冒烟通过（临时项目 `org_id=default` → grant `product_access` → DELETE 200 → GET 404）；**未 push**。
+- MH-09 hub 侧完成（2026-12-06）：新建 `agent-world` / `atlas` 两个 project，各复制 tier0-local 的 3 条 assignment（`ark-code-latest` / `text` / `vision`），签发新 token 写入两仓 `.env`（0600）；用新 token 拉投影均返回 `project=agent-world/atlas`。两仓运行容器仍加载旧 token（env 与容器内 hash 不同），需 `--force-recreate` 后才生效；生效后要确认 usage 归因落到新 project。
 
 ## 2026-11-27 Ark key 归属验证 + Tier 0 业务测试
 
