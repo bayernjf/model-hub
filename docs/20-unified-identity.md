@@ -325,30 +325,60 @@ hub 无邮件通道。首版：**owner 用 CLI 脚本重置**（对齐 `agent-wo
 
 ### 7.1 kit 子路径
 
-`@model-hub/model-kit/auth` 导出：
+`@model-hub/model-kit/auth` 导出（已实现，见 `packages/model-kit/src/auth.ts`）：
 
 ```ts
-// 验签中间件（本地，不依赖 hub 在线）
-export function createUserAuthMiddleware(opts: {
-  verifyKey: string;        // USER_IDENTITY_VERIFY_KEY
-  selfSlug: string;         // 本产品 project slug
-  requiredScope?: string;   // 可选，scope 守卫
-}): Middleware
+// 纯函数验签（本地，不依赖 hub 在线）
+export function verifyUserToken(
+  secret: string, token: string, now?: number,
+): UserTokenClaims | null;
 
-// 服务端流程封装
+// 框架无关守卫：web-standard Request → 判定
+export function createUserAuthMiddleware(opts: {
+  verifyKey: string;         // USER_IDENTITY_VERIFY_KEY
+  selfSlug: string;          // 本产品 project slug，必须出现在 aud 里
+  requiredScope?: string;    // 可选 scope 守卫
+  clockSkewSeconds?: number; // 产品时钟比 hub 快时的容差
+  extractToken?: (req: Request) => string | null;  // 默认读 Authorization: Bearer
+}): (request: Request) => AuthDecision;
+// AuthDecision = { ok: true; claims } | { ok: false; status; code; message }
+
+// PKCE S256 对（每次登录生成，不复用）
+export function createPkcePair(): { verifier: string; challenge: string };
+
+// 协议封装：服务端 / CLI 侧调用 hub auth 端点
 export function createSsoClient(opts: {
   hubUrl: string;
-  projectToken: string;     // client_secret
+  projectToken: string;      // client_secret
   selfSlug: string;
   redirectUri: string;
+  fetch?: typeof fetch;      // 测试注入
 }): {
-  authorizeUrl(state: string, scope?: string[]): string;
+  authorizeUrl(state: string, opts?: {
+    scope?: string[]; codeChallenge?: string;
+  }): string;
   exchangeCode(code: string, verifier?: string): Promise<TokenSet>;
   refresh(refreshToken: string): Promise<TokenSet>;
   logout(refreshToken: string): Promise<void>;
   whoami(accessToken: string): Promise<Whoami>;
-}
+};
 ```
+
+**为什么中间件不是 `Middleware` 类型**：kit 的依赖只有 `ws`，不绑任何 web 框架。守卫返回判定结果，产品自己接进 Hono / Express / CLI：
+
+```ts
+const guard = createUserAuthMiddleware({ verifyKey, selfSlug: 'auriga' });
+app.use('*', async (c, next) => {
+  const decision = await guard(c.req.raw);
+  if (!decision.ok) return c.json({ error: decision.code }, decision.status);
+  c.set('user', decision.claims);
+  await next();
+});
+```
+
+**`authorizeUrl` 第二参数是对象而非 `scope[]`**：PKCE 必须能传进去，否则 SDK 无法默认开启 PKCE（§7.3）。
+
+**失败抛 `UserAuthError`**（带 `code` / `status`），hub 返回的错误码原样透出。
 
 ### 7.2 接入 checklist（每个产品）
 
