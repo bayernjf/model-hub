@@ -13,10 +13,13 @@
 | MH-03 | W7-5 生产宿主机部署 | planned | p3 | self | 后置：按云服务器方案部署并跑 healthz + 备份；本地 MVP 不依赖 | `DEPLOYMENT.md` | 2026-12-03 |
 | MH-04 | zeus Jev 专用决策模型注册 | done | p2 | self | Jev 已下线，zeus 决策后端改用 ark-code-latest 走 hub 主路径，原 Jev 注册无需进行 | `handoff.md` | 2026-11-27 |
 | MH-05 | ASR WebSocket 探测能力 | done | p2 | self | 已完成（2026-11-19，commit `7338606`） | `apps/hub/src/connection-test.ts:395` | 2026-11-25 |
-| MH-06 | Usage 上报统一接入 | planned | p2 | self | 评审 `docs/10-usage-metering.md`，拍板“一产品一 project”、调用明细+问答汇总范围 | `docs/10-usage-metering.md` | 2026-12-06 |
-| MH-07 | 管理面删除能力（token / assignment / usage） | done | p2 | self | token DELETE、assignment 单条 DELETE、usage 依赖计数 + purge；项目删除在 usage 未清时 409；commits `e018d31` / `e339ffc` / `b9cb40d`；全量 55 文件 / 513 项 + typecheck 全绿；**smoke-proj 已于 2026-12-06 清理完成**（5 assignments / 2 tokens / 6 usage / 1 product_access，项目 GET 404）；未 push | `apps/hub/src/routes/admin/projects.ts` + `apps/hub/src/routes/admin/assignments.ts` + `apps/hub/src/repositories/projects.ts` | 2026-12-06 |
-| MH-08 | project delete 的 identity FK 清理 | done | p2 | self | 已修（commits `ee038b6` / `70e918d`）：新建项目默认归 `default` org；project 删除事务级联删除 `product_access` / `service_credentials`；全量 55 文件 / 514 项 + typecheck/build 全绿；真实容器冒烟通过（临时项目 → product_access → DELETE 200 → GET 404）；未 push | `apps/hub/src/repositories/projects.ts` + `apps/hub/test/projects-crud.test.ts` | 2026-12-06 |
-| MH-09 | 拆分 agent-world / atlas project | done | p2 | self | hub 侧完成：新建 `agent-world`（`prj_5fc6ed22e720cc68a8671a7e44869127`）与 `atlas`（`prj_18ffbdc957812fadd8ad3beee7aa9bcb`），各复制 tier0-local 3 条 assignment，签发新 token 写入两仓 `.env`（0600）；两仓容器已 `--force-recreate`，env 与容器 token 一致，新 token 于 14:46 last_used（catalog 3 models）；首次真实调用后确认 usage 落到新 project | 两仓 `.env` + hub admin API | 2026-12-06 |
+| MH-06 | Usage 上报统一接入 | done | p2 | self | 规格见 `docs/10-usage-metering.md`（拍板“一产品一 project”）；v1 读面随 MH-12 落地，问答汇总属 v1.5 | `docs/10-usage-metering.md` | 2026-12-06 |
+| MH-07 | 管理面删除能力（token / assignment / usage） | done | p2 | self | token DELETE、assignment 单条 DELETE、usage 依赖计数 + purge；项目删除在 usage 未清时 409；commits `e018d31` / `e339ffc` / `b9cb40d`；全量 55 文件 / 513 项 + typecheck 全绿；**smoke-proj 已于 2026-12-06 清理完成**（5 assignments / 2 tokens / 6 usage / 1 product_access，项目 GET 404）；已推送 | `apps/hub/src/routes/admin/projects.ts` + `apps/hub/src/routes/admin/assignments.ts` + `apps/hub/src/repositories/projects.ts` | 2026-12-06 |
+| MH-08 | project delete 的 identity FK 清理 | done | p2 | self | 已修（commits `ee038b6` / `70e918d`）：新建项目默认归 `default` org；project 删除事务级联删除 `product_access` / `service_credentials`；全量 55 文件 / 514 项 + typecheck/build 全绿；真实容器冒烟通过（临时项目 → product_access → DELETE 200 → GET 404）；已推送 | `apps/hub/src/repositories/projects.ts` + `apps/hub/test/projects-crud.test.ts` | 2026-12-06 |
+| MH-09 | 拆分 agent-world / atlas project | done | p2 | self | hub 侧完成：新建 `agent-world`（`prj_5fc6ed22e720cc68a8671a7e44869127`）与 `atlas`（`prj_18ffbdc957812fadd8ad3beee7aa9bcb`），各复制 tier0-local 3 条 assignment，签发新 token 写入两仓 `.env`（0600）；两仓容器已 `--force-recreate`，env 与容器 token 一致，新 token 于 14:46 last_used（catalog 3 models）；首次真实调用后确认 usage 落到新 project；已推送 | 两仓 `.env` + hub admin API | 2026-12-06 |
+| MH-10 | 统一身份 hub 侧（真 SSO） | done | p1 | self | 8 个 auth 端点（注册/登录/刷新/登出/会话等）+ 7 个管理面端点（users / orgs / 授权 / 停用）+ `/users` `/orgs` 页面；一次注册全产品通，企业按 org 授权写进 `aud`；migration 019-024；实机闭环（`aud=[]` → 授权 → `aud=["auriga"]` → 撤销 → 停用 403） | `apps/hub/src/routes/auth.ts` + `apps/hub/src/routes/admin/identity.ts` | 2026-12-06 |
+| MH-11 | 产品侧接统一身份 | planned | p1 | self | auriga 已有浏览器登录（`model-kit/auth`）；其余产品仍是各自一套 | `packages/model-kit/src/auth.ts` | 2026-12-06 |
+| MH-12 | usage 读面与供应商归因 | done | p2 | self | 投影补 `provider` slug（`PROJECTION_SCHEMA_VERSION` 触发 revision bump）+ `by_feature` 聚合 + `flushUsageReports()`；真实链路实测 `provider=ark-plan`（此前回退成 model 名，历史 642 行脏数据按文档不回填）；kit 新增 3 个导出符号，版本仍 0.4.0 | `apps/hub/src/projection.ts` + `apps/hub/test/costs.test.ts` | 2026-12-06 |
 <!-- /tier0:todos -->
 
 > 2026-12-03 blocker 分层：`MH-02` = `prod`（Agnes 视频真实生成复测，挡对外/上生产；本地核心模型网关不依赖）。`MH-03` 为 planned 后置。跨 Tier 汇总见 `bayjf/docs/TIER-BLOCKERS.md`。
@@ -44,7 +47,7 @@ ASR 探测实现见 `probeAsrWs`（`apps/hub/src/connection-test.ts:395`），�
 
 ## 当前状态
 
-Tier 0 模型枢纽本地闭环；当前 blocker 为 `MH-02`（视频 L2 方言复测，prod），planned 为 `MH-03`、`MH-06`；`MH-08`（project delete 的 identity FK 清理）已修。
+Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用量账本三块。blocker 仍为 `MH-02`（视频 L2 方言复测，prod）；planned 为 `MH-03`（生产部署）、`MH-11`（产品侧接 SSO）。`MH-06` / `MH-10` / `MH-12` 已于 2026-12-06 交付并推送。
 
 ## 文档地图
 
