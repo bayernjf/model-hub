@@ -120,6 +120,51 @@ describe('projects CRUD', () => {
     });
     expect(get.status).toBe(200);
   });
+
+  it('refuses to delete a project with usage history, then purges it', async () => {
+    const { app, db } = makeTestApp();
+    const cookie = await login(app);
+    const id = await createProject(app, cookie);
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO usage_events
+         (id, project_id, feature, billing_source, provider, model,
+          input_tokens, output_tokens, cache_read_tokens, http_status,
+          cached, ts, created_at)
+       VALUES ('use_usage_delete', ?, 'test', 'builtin', 'ark', 'm',
+               1, 0, 0, 200, 0, ?, ?)`,
+    ).run(id, now, now);
+
+    const refused = await app.request(`/api/admin/projects/${id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie },
+    });
+    expect(refused.status).toBe(409);
+    const body = (await refused.json()) as {
+      error: { code: string; message: string };
+    };
+    expect(body.error.code).toBe('conflict');
+    expect(body.error.message).toContain('usage events');
+    expect(body.error.message).toContain('/usage');
+
+    const purge = await app.request(`/api/admin/projects/${id}/usage`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie },
+    });
+    expect(purge.status).toBe(200);
+    const purged = (await purge.json()) as { deleted: number };
+    expect(purged.deleted).toBe(1);
+
+    const deleted = await app.request(`/api/admin/projects/${id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie },
+    });
+    expect(deleted.status).toBe(200);
+    const count = db
+      .prepare('SELECT COUNT(*) AS c FROM usage_events WHERE project_id = ?')
+      .get(id) as { c: number };
+    expect(count.c).toBe(0);
+  });
 });
 
 describe('project tokens', () => {
@@ -195,6 +240,38 @@ describe('project tokens', () => {
       body: JSON.stringify({ enabled: false }),
     });
     expect(res.status).toBe(200);
+  });
+
+  it('deletes a token outright', async () => {
+    const { app } = makeTestApp();
+    const cookie = await login(app);
+    const id = await createProject(app, cookie);
+    const minted = (await (
+      await app.request(`/api/admin/projects/${id}/rotate-token`, {
+        method: 'POST',
+        headers: { Cookie: cookie },
+      })
+    ).json()) as { token_view: { id: string } };
+
+    const del = await app.request(
+      `/api/admin/projects/tokens/${minted.token_view.id}`,
+      { method: 'DELETE', headers: { Cookie: cookie } },
+    );
+    expect(del.status).toBe(200);
+
+    const get = await app.request(`/api/admin/projects/${id}`, {
+      headers: { Cookie: cookie },
+    });
+    const detail = (await get.json()) as {
+      project: { tokens: unknown[] };
+    };
+    expect(detail.project.tokens).toHaveLength(0);
+
+    const again = await app.request(
+      `/api/admin/projects/tokens/${minted.token_view.id}`,
+      { method: 'DELETE', headers: { Cookie: cookie } },
+    );
+    expect(again.status).toBe(404);
   });
 });
 
