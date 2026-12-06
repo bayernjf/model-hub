@@ -17,6 +17,13 @@ describe('isPublicPagePath', () => {
     expect(isPublicPagePath('/favicon.svg')).toBe(true);
   });
 
+  it('opens the end-user sign-in page, which is a different audience', () => {
+    // Anonymous users arriving from a product's SSO redirect land here; hiding
+    // it behind the admin session would bounce every product login to /login.
+    expect(isPublicPagePath('/signin')).toBe(true);
+    expect(isPublicPagePath('/signin/')).toBe(true);
+  });
+
   it('does not open the console pages', () => {
     expect(isPublicPagePath('/')).toBe(false);
     expect(isPublicPagePath('/billing')).toBe(false);

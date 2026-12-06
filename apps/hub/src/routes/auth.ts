@@ -180,6 +180,11 @@ export function authRoutes(deps: AuthDeps): Hono {
     return { user, org, sessionId };
   }
 
+  /** True when the caller is a browser navigation rather than a script. */
+  function prefersHtml(c: Context): boolean {
+    return (c.req.header('Accept') ?? '').includes('text/html');
+  }
+
   // ---- POST /pub/v1/auth/register ------------------------------------
 
   routes.post('/pub/v1/auth/register', async (c) => {
@@ -457,6 +462,18 @@ export function authRoutes(deps: AuthDeps): Hono {
 
     const central = resolveCentralSession(c);
     if (!central) {
+      // A browser reaching this route is mid-SSO and has nowhere else to sign
+      // in: the product may be a CLI with no login form of its own. Hand it to
+      // the IdP sign-in page, remembering this exact request as the return
+      // target so the flow resumes once a central session exists.
+      //
+      // Non-browser callers keep the machine-readable error rather than an
+      // HTML detour — a fetch() has no page to render.
+      if (prefersHtml(c)) {
+        const url = new URL(c.req.url);
+        const returnTo = `${url.pathname}${url.search}`;
+        return c.redirect(`/signin?return_to=${encodeURIComponent(returnTo)}`, 302);
+      }
       return redirectWith({ error: 'login_required', state });
     }
     if (!identityRepo.isProductAllowed(central.org.id, client.id)) {

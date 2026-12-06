@@ -250,6 +250,37 @@ describe('authorize and token exchange', () => {
     expect(location.searchParams.get('state')).toBe('abc');
   });
 
+  it('redirects a browser to the sign-in page when there is no central session', async () => {
+    const t = makeTestApp({ USER_IDENTITY_SIGNING_KEY: SIGNING_KEY });
+    seedProject(t, 'auriga', ['http://127.0.0.1:*/callback']);
+
+    const authorizePath =
+      '/auth/authorize?client_id=auriga&redirect_uri=http://127.0.0.1:5000/callback&state=abc';
+    const res = await t.app.request(authorizePath, {
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+    });
+    expect(res.status).toBe(302);
+    const location = res.headers.get('Location') as string;
+    expect(location.startsWith('/signin?return_to=')).toBe(true);
+    // The return target must be the original authorize request, otherwise the
+    // user logs in and lands somewhere that cannot issue a code.
+    const returnTo = new URL(location, 'http://hub.local').searchParams.get('return_to');
+    expect(returnTo).toBe(authorizePath);
+  });
+
+  it('keeps the machine-readable error for non-browser callers', async () => {
+    const t = makeTestApp({ USER_IDENTITY_SIGNING_KEY: SIGNING_KEY });
+    seedProject(t, 'auriga', ['http://127.0.0.1:*/callback']);
+
+    const res = await t.app.request(
+      '/auth/authorize?client_id=auriga&redirect_uri=http://127.0.0.1:5000/callback&state=abc',
+      { headers: { Accept: 'application/json' } },
+    );
+    expect(res.status).toBe(302);
+    const location = new URL(res.headers.get('Location') as string);
+    expect(location.searchParams.get('error')).toBe('login_required');
+  });
+
   it('rejects a redirect_uri that is not registered', async () => {
     const t = makeTestApp({ USER_IDENTITY_SIGNING_KEY: SIGNING_KEY });
     seedProject(t, 'auriga', ['http://127.0.0.1:*/callback']);
