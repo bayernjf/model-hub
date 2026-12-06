@@ -179,6 +179,7 @@ CREATE TABLE auth_codes (
 | `projects` | `org_id TEXT NOT NULL` | 每个产品属于一个 org |
 | `providers` | `org_id TEXT` | **可为 NULL = 平台代付 key**；非 NULL = org 自有 key |
 | `usage_events` | `org_id TEXT NOT NULL` | 冗余字段；append-only，无一致性风险；最大表避免 join |
+| `usage_events` | `user_id TEXT` | **nullable**：产品未登录时为 NULL（见 §7.4）；用于「哪个用户消耗了多少」 |
 | `admin_audit` | `org_id TEXT` | NULL = 平台级操作 |
 
 其余表（assignments / tokens / billing_periods / budget_alerts / service_credentials）经父级继承，不加字段。
@@ -273,6 +274,7 @@ CREATE TABLE auth_codes (
 - `client_id` = project slug
 - `client_secret` = 现有 project token（`tokens` 表，SHA-256 hash 存储）
 - `redirect_uri` 白名单：新增 `projects.allowed_redirect_uris`（JSON array），`/auth/authorize` 与 `/pub/v1/auth/token` 两侧都要校验
+- **loopback 通配**：`http://127.0.0.1:*/callback` 形式仅对 loopback host 生效（CLI 端口动态，见 §7.3）；其他 host 必须精确匹配，不支持任何通配
 
 ### 5.4 限流
 
@@ -357,6 +359,43 @@ export function createSsoClient(opts: {
 5. 受保护路由挂 `createUserAuthMiddleware`
 6. 登出 → `logout(refreshToken)` + 清本地 session
 7. 验证：注册 → 登录 → 刷新 → 跨产品免登 → 登出
+
+### 7.3 CLI 接入（auriga 等无 UI 产品）
+
+CLI 没有登录页，走 **loopback 重定向 + PKCE**（RFC 8252 原生应用推荐做法，同 GitHub CLI / gcloud）：
+
+```
+auriga login
+  1. CLI 起一个本地临时 HTTP server，绑定 127.0.0.1:<随机端口>
+  2. 打开浏览器 → hub /auth/authorize?client_id=auriga
+       &redirect_uri=http://127.0.0.1:<port>/callback
+       &state=<random>&code_challenge=<S256>&code_challenge_method=S256
+  3. 用户在浏览器登录；若中心 cookie 已存在则直接免登，hub 302 回 loopback
+  4. CLI 收到 code，校验 state
+  5. CLI POST hub /pub/v1/auth/token（Bearer project token + code + code_verifier）
+  6. token 存 ~/.auriga/auth.json（0600），access token 本地验签，过期用 refresh 刷新
+  7. 关闭临时 server
+```
+
+**要点**：
+
+- **`redirect_uri` 端口是动态的**，所以 `projects.allowed_redirect_uris` 必须支持 loopback 通配：注册 `http://127.0.0.1:*/callback`（仅 loopback 允许通配，其他 host 必须精确匹配）
+- **PKCE 必选**：CLI 的 `client_secret`（project token）落在用户机器上，无法保密，PKCE 是主要防线
+- 中心 cookie 在浏览器里，CLI 拿不到——但**免登对 CLI 依然有效**：用户在浏览器登录过 hub 之后，`auriga login` 直接免密换 code
+- token 与 project token 都存 `~/.auriga/`，与现有「内置 key 落产品侧 0600 缓存」一致
+
+**备选（暂不实现）**：设备码流程（Device Authorization Grant），用于无浏览器的 SSH 远程场景。届时 hub 需加 `/auth/device/code` + `/auth/device/token`。auriga 首版不需要。
+
+### 7.4 未登录模式保留
+
+CLI 必须能**不登录**继续工作——Tier 0 当前口径是本地自用，很多场景（本地脚本、CI）没有「人」。
+
+| 模式 | 凭证 | usage 归因 |
+|---|---|---|
+| 未登录 | project token + 0600 缓存的内置 key（现状） | project + org，`user_id = NULL` |
+| 已登录 | 用户 access token（本地验签） | project + org + `user_id` |
+
+`usage_events.user_id` 因此是 nullable（见 §3.2），产品未登录时不上报该字段。
 
 ---
 
