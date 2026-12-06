@@ -8,6 +8,7 @@ interface ProjectRow {
   slug: string;
   display_name: string;
   enabled: number;
+  org_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -27,6 +28,12 @@ export interface ProjectView {
   slug: string;
   display_name: string;
   enabled: boolean;
+  /**
+   * Owning organization (migration 022). Every project created today has one;
+   * NULL only for a row that predates the column and missed the 023 backfill.
+   * Usage writes copy it so a report is attributable to an org without a join.
+   */
+  org_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -77,6 +84,7 @@ function toProjectView(row: ProjectRow): ProjectView {
     slug: row.slug,
     display_name: row.display_name,
     enabled: row.enabled === 1,
+    org_id: row.org_id ?? null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

@@ -222,6 +222,9 @@ export function pubRoutes(deps: PubDeps): Hono {
       position_id: r.position_id ?? null,
       department_id: r.department_id ?? null,
       task_id: r.task_id ?? null,
+      // The project already answers "which org": a project token cannot name a
+      // user, so user_id stays NULL until a caller reports one explicitly.
+      org_id: auth.project.org_id,
       ts: r.ts,
     });
 

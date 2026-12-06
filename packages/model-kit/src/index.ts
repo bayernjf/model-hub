@@ -185,6 +185,15 @@ export class ModelKit {
     return this.catalog?.revision ?? null;
   }
 
+  /**
+   * Project slug the catalog belongs to, from the last successful pull or the
+   * cache. Null before either. Callers that post their own usage (products
+   * keeping their own protocol driver) need this to fill `UsageInput.project`.
+   */
+  get project(): string | null {
+    return this.catalog?.project ?? null;
+  }
+
   list(modality?: string): ResolvedModel[] {
     return listModels(this.models, modality);
   }

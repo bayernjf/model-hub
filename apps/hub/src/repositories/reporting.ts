@@ -25,6 +25,13 @@ export interface UsageEventInsert {
   position_id?: string | null | undefined;
   department_id?: string | null | undefined;
   task_id?: string | null | undefined;
+  /**
+   * Owning org and, when the caller carried a user identity, that user.
+   * Callers on a project token know the org (the project has one) but not a
+   * user; callers reporting on behalf of a signed-in user fill both.
+   */
+  org_id?: string | null | undefined;
+  user_id?: string | null | undefined;
   ts: string;
 }
 
@@ -142,8 +149,8 @@ export class UsageRepository {
             model, assignment_id, input_tokens, output_tokens,
             cache_read_tokens, reasoning_tokens, quantity, http_status,
             cached, cost_micros, degraded, position_id, department_id, task_id,
-            ts, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            org_id, user_id, ts, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -166,6 +173,8 @@ export class UsageRepository {
         input.position_id ?? null,
         input.department_id ?? null,
         input.task_id ?? null,
+        input.org_id ?? null,
+        input.user_id ?? null,
         input.ts,
         createdAt,
       );
