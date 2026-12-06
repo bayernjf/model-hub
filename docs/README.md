@@ -13,6 +13,8 @@
 
 | 文档 | 标题 |
 |---|---|
+| [`10-usage-metering.md`](10-usage-metering.md) | Usage 计量与成本可观测性设计（草案：调用明细、问答汇总、产品归因、看板） |
+| [`20-unified-identity.md`](20-unified-identity.md) | 统一身份（真 SSO）：中心会话 + 授权码 + 产品本地会话；users/orgs/memberships/sessions/auth_codes；org 隔离 |
 | [`backup-restore.md`](backup-restore.md) | 备份与恢复（model-hub） |
 | [`billing-model.md`](billing-model.md) | 账单口径（metering → billing） |
 | [`cost-governance.md`](cost-governance.md) | 成本治理（Cost Governance，PRD F6 / M5） |

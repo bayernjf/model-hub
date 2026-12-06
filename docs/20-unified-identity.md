@@ -1,0 +1,416 @@
+# model-hub 统一身份（真 SSO）设计
+
+> **用途**：model-hub 作为 Tier 0 组合的**统一身份提供方（IdP）**——人的注册、登录、会话、跨产品免登。服务/agent 之间的身份仍由既有 service identity 体系承担（见 `Tier0-agent凭证统一-规范.md`），本文不覆盖。
+> **来源**：2026-12-06 与 owner 讨论收敛；对应 Tier 0 待办 **T0-03**（LLM provider / model-hub 接入策略统一）。
+> **状态**：设计稿，待 owner 验收后实施。
+> **边界**：本文只管「人的身份」。模型凭证投影（project token → assignment）、service identity、外部 BYOK key 存储都不在本文范围。
+
+---
+
+## 一、定位
+
+### 1.1 要解决的问题
+
+当前 Tier 0 各产品的「人的登录」各自为政：
+
+| 产品 | 现状 |
+|---|---|
+| agent-world | 自建账号（`POST /api/admin/users` 开通 + 一次性密码 + `must_change_password`）+ rbac + permissions + subscription |
+| loom | `tenants` + `staff_api_keys` + `agent_api_keys` + `client_access_tokens` + rbac |
+| atlas | 完整 IAM（accounts / passwords / throttle / session TTL / session selection / user templates / password rotation） |
+| commerce | ops-console `auth.ts` / `rbac.ts` / `session.ts` / `login-throttle` |
+| auriga / zeus / job-agent | 无用户登录 |
+
+同一个自然人在 4 个产品里有 4 套账号，互不相通。
+
+### 1.2 目标
+
+1. **一次注册，全产品可用**——`users.email` 全局唯一，不按产品隔离。
+2. **一次登录，全产品免登**——hub 中心会话 + 授权码，产品侧本地会话。
+3. **登录 UI 各产品自己设计**——hub 只提供 API 与 SDK，不提供统一登录页。
+4. **身份归 hub，授权留产品**——产品的 RBAC 角色、细粒度权限、业务规则不动。
+
+### 1.3 明确不做
+
+| 项 | 理由 |
+|---|---|
+| 邮箱验证 | hub 无邮件通道；Tier 0 当前口径为本地自用 |
+| 自助密码重置 | 同上；走 owner CLI 脚本 |
+| 手机号 / 用户名登录 | email 作为唯一标识（owner 决策，可返工） |
+| OAuth2 隐式流 / 密码授予 | 只实现授权码流程 |
+| 用户 token 与 service identity 合并 | service identity 已落地在跑，不动它 |
+| 接管产品侧 RBAC | 身份统一 ≠ 授权统一 |
+
+---
+
+## 二、交互模式
+
+### 2.1 混合架构
+
+**中心会话（hub）+ 授权码 + 产品本地会话**。登录页始终在产品侧，免登靠 hub 的中心 cookie。
+
+```
+首次登录（在产品 A）
+  用户在产品 A 自己的登录页输入 email / password
+    → 产品 A 后端 POST hub /pub/v1/auth/login
+    → hub 校验密码 → 签发 access/refresh token + 写中心 cookie（mh_session）
+    → 产品 A 本地验签 access token → 存自己的 cookie
+    → 后续请求本地验签，不依赖 hub 在线
+
+再访问产品 B（免登，用户无感）
+  产品 B 检测无本地 session
+    → 302 到 hub /auth/authorize?client_id=<slug>&redirect_uri=<registered>&state=<random>
+    → hub 读到中心 cookie → 不出登录页，直接 302 回 redirect_uri?code=<code>&state=<state>
+    → 产品 B 后端 POST hub /pub/v1/auth/token（Bearer project token + code + redirect_uri）
+    → hub 校验 code（一次性 / 60s / redirect_uri 匹配）→ 返 access/refresh token
+    → 产品 B 本地验签 → 存自己的 cookie
+```
+
+### 2.2 为什么不用标准 OIDC 重定向登录页
+
+owner 要求「UI 各个产品自己设计」。标准 OIDC 授权码流程要求未登录时重定向到 IdP 登录页，与该要求冲突。
+
+本设计的做法：**首次登录在产品侧完成**（产品 UI 收集账密 → 调 hub login API → hub 顺带写中心 cookie），**后续跨产品免登靠 authorize 端点的中心 cookie**。登录页在产品侧，免登在 hub 侧，两者不冲突。
+
+本地 `localhost` 跨端口天然共享 cookie；生产跨域场景靠 `authorize` 302 跳转解决，不依赖父域一致。
+
+### 2.3 中心 cookie
+
+| 项 | 值 |
+|---|---|
+| 名称 | `mh_session` |
+| 内容 | `sessions.id`（不透明 id，不含用户信息） |
+| 属性 | `HttpOnly; SameSite=Lax; Path=/; Secure`（生产） |
+| TTL | 30 天（与 refresh token 同生命周期） |
+
+中心 cookie 只用于 `/auth/authorize` 识别「这个人已经登录过」，不作为产品侧 API 凭证。
+
+---
+
+## 三、数据模型
+
+### 3.1 新增表
+
+```sql
+-- 用户：全局唯一，不按产品隔离
+CREATE TABLE users (
+  id             TEXT PRIMARY KEY,              -- usr_xxx
+  email          TEXT NOT NULL UNIQUE,          -- 小写归一化
+  password_hash  TEXT NOT NULL,                 -- scrypt，格式见 §5.1
+  kind           TEXT NOT NULL,                 -- personal | enterprise
+  status         TEXT NOT NULL DEFAULT 'active',-- active | disabled
+  display_name   TEXT,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+
+-- 组织：企业用户对应一个 org；个人用户自动建 personal org
+CREATE TABLE organizations (
+  id             TEXT PRIMARY KEY,              -- org_xxx
+  slug           TEXT NOT NULL UNIQUE,
+  kind           TEXT NOT NULL,                 -- personal | enterprise
+  display_name   TEXT,
+  enabled        INTEGER NOT NULL DEFAULT 1,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+
+-- 成员关系
+CREATE TABLE memberships (
+  id             TEXT PRIMARY KEY,              -- mem_xxx
+  user_id        TEXT NOT NULL,
+  org_id         TEXT NOT NULL,
+  role           TEXT NOT NULL DEFAULT 'member',-- owner | admin | member
+  created_at     TEXT NOT NULL,
+  UNIQUE (user_id, org_id),
+  FOREIGN KEY (user_id) REFERENCES users (id),
+  FOREIGN KEY (org_id)  REFERENCES organizations (id)
+);
+
+-- 组织能用哪些产品（product = projects）
+CREATE TABLE product_access (
+  id             TEXT PRIMARY KEY,              -- pac_xxx
+  org_id         TEXT NOT NULL,
+  project_id     TEXT NOT NULL,
+  enabled        INTEGER NOT NULL DEFAULT 1,
+  created_at     TEXT NOT NULL,
+  UNIQUE (org_id, project_id),
+  FOREIGN KEY (org_id)      REFERENCES organizations (id),
+  FOREIGN KEY (project_id)  REFERENCES projects (id)
+);
+
+-- 中心会话：refresh token 存 hash，可撤销
+CREATE TABLE sessions (
+  id             TEXT PRIMARY KEY,              -- ses_xxx
+  user_id        TEXT NOT NULL,
+  org_id         TEXT NOT NULL,
+  refresh_hash   TEXT NOT NULL,                 -- SHA-256 hex
+  client_id      TEXT,                          -- 发起登录的 project slug（审计用）
+  ip             TEXT,
+  user_agent     TEXT,
+  created_at     TEXT NOT NULL,
+  last_used_at   TEXT,
+  expires_at     TEXT NOT NULL,
+  revoked_at     TEXT,
+  FOREIGN KEY (user_id) REFERENCES users (id),
+  FOREIGN KEY (org_id)  REFERENCES organizations (id)
+);
+
+-- 授权码：一次性、60s
+CREATE TABLE auth_codes (
+  id             TEXT PRIMARY KEY,              -- cod_xxx
+  code_hash      TEXT NOT NULL UNIQUE,          -- SHA-256 hex
+  client_id      TEXT NOT NULL,                 -- project slug
+  user_id        TEXT NOT NULL,
+  org_id         TEXT NOT NULL,
+  redirect_uri   TEXT NOT NULL,
+  scope          TEXT,                          -- JSON array
+  code_challenge TEXT,                          -- PKCE S256
+  expires_at     TEXT NOT NULL,
+  used_at        TEXT,
+  created_at     TEXT NOT NULL
+);
+```
+
+### 3.2 现有表挂 org
+
+| 表 | 字段 | 说明 |
+|---|---|---|
+| `projects` | `org_id TEXT NOT NULL` | 每个产品属于一个 org |
+| `providers` | `org_id TEXT` | **可为 NULL = 平台代付 key**；非 NULL = org 自有 key |
+| `usage_events` | `org_id TEXT NOT NULL` | 冗余字段；append-only，无一致性风险；最大表避免 join |
+| `admin_audit` | `org_id TEXT` | NULL = 平台级操作 |
+
+其余表（assignments / tokens / billing_periods / budget_alerts / service_credentials）经父级继承，不加字段。
+
+### 3.3 org 隔离一致性约束
+
+1. **assignment 写入校验**：`project.org_id == model.provider.org_id` 或 `provider.org_id IS NULL`（平台代付模型可分配给任意 org）。
+2. **`projects.org_id` / `providers.org_id` 不可 PATCH 修改**（避免存量数据被搬动）。
+3. **读面过滤**：`/pub/v1/models` 按 token 所属 project 过滤——**投影逻辑本身不用改**，org 隔离只需守住 assignment 写入这一道。
+
+### 3.4 迁移
+
+建 `slug = 'default'` 的 org（`kind = enterprise`）；**现有 4 个 provider 全部 `org_id = NULL`（平台代付）**；6 个现有 project 全归 default org。
+
+**实现分两阶段，阶段 1 完成前不开放第二个 org。**
+
+---
+
+## 四、token 契约
+
+沿用 Tier 0 已定的 HS256 + 被调方本地验签（`Tier0-agent凭证统一-规范.md`），不引入第二套体系。
+
+### 4.1 access token
+
+| claim | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `iss` | string | 是 | 固定 `model-hub` |
+| `sub` | string | 是 | `usr_xxx` |
+| `org_id` | string | 是 | `org_xxx` |
+| `org_kind` | string | 是 | `personal` \| `enterprise` |
+| `aud` | string[] | 是 | 该用户有权访问的 project slug 数组 |
+| `scope` | string[] | 是 | 三段式 `服务:域:动作` |
+| `iat` | integer | 是 | 签发时间（Unix 秒） |
+| `exp` | integer | 是 | `iat + 900`（15 分钟） |
+| `jti` | string | 是 | UUIDv4，供撤销列表 |
+
+`alg = HS256`，`additionalProperties: false`。
+
+### 4.2 refresh token
+
+不透明随机串（≥32 bytes base64url），DB 存 SHA-256 hash（`sessions.refresh_hash`）。TTL 30 天。**可撤销**（`sessions.revoked_at`）。
+
+### 4.3 密钥
+
+| 变量 | 用途 |
+|---|---|
+| `USER_IDENTITY_SIGNING_KEY` | hub 签发（≥32 chars；未设时 auth 端点 503） |
+| `USER_IDENTITY_VERIFY_KEY` | 产品侧验签（值同签发密钥） |
+
+**与 service identity 的 `SERVICE_IDENTITY_*` 分开**：人和服务的信任级别不同，密钥泄漏的影响面也不同。
+
+### 4.4 产品侧校验顺序
+
+**验签 → `aud`（自身 slug ∈ aud）→ `exp`（now < exp）→ `scope`（存在一项覆盖端点）**。
+
+参考实现可对齐 `zeus/src/http/service-identity.ts`。
+
+---
+
+## 五、端点契约
+
+### 5.1 公开面（产品侧调用）
+
+| 端点 | 鉴权 | 说明 |
+|---|---|---|
+| `POST /pub/v1/auth/register` | 无（限流） | body `{ email, password, kind?, display_name?, org_name? }` → 201 `{ access_token, refresh_token, expires_in, user, org }` + 写中心 cookie |
+| `POST /pub/v1/auth/login` | 无（限流） | body `{ email, password }` → 200 同上 |
+| `GET /auth/authorize` | 中心 cookie | query `client_id`, `redirect_uri`, `state`, `scope?`, `code_challenge?`, `code_challenge_method?` → 302 回 `redirect_uri?code=...&state=...`；无中心 cookie → 302 到错误页或返回 `login_required` |
+| `POST /pub/v1/auth/token` | project token | body `{ code, redirect_uri, code_verifier? }` → 200 `{ access_token, refresh_token, expires_in, user, org }` |
+| `POST /pub/v1/auth/refresh` | 无（refresh token 即凭证） | body `{ refresh_token }` → 200 `{ access_token, expires_in }`（refresh token 轮换） |
+| `POST /pub/v1/auth/logout` | refresh token | body `{ refresh_token }` → 204，撤销 session + 清中心 cookie |
+| `GET /pub/v1/whoami` | access token | → `{ user, org, memberships, aud, scope }` |
+| `PATCH /pub/v1/auth/password` | access token | body `{ old_password, new_password }` → 204 |
+
+### 5.2 管理面
+
+| 端点 | 权限 | 说明 |
+|---|---|---|
+| `GET /api/admin/users` | admin | 列表 |
+| `POST /api/admin/users` | owner | 开通（用于 owner 手工创建企业账号） |
+| `PATCH /api/admin/users/:id` | owner | 改 status / kind |
+| `GET /api/admin/orgs` | admin | 列表 |
+| `POST /api/admin/orgs` | owner | 建 org |
+| `GET/POST/PATCH/DELETE /api/admin/orgs/:id/product-access` | owner | org × project 授权 |
+| `GET /api/admin/sessions` | admin | 活跃会话（审计用） |
+| `DELETE /api/admin/sessions/:id` | owner | 强制下线 |
+
+### 5.3 OAuth client
+
+**复用 `projects` 作为 OAuth client**，不新造一套：
+
+- `client_id` = project slug
+- `client_secret` = 现有 project token（`tokens` 表，SHA-256 hash 存储）
+- `redirect_uri` 白名单：新增 `projects.allowed_redirect_uris`（JSON array），`/auth/authorize` 与 `/pub/v1/auth/token` 两侧都要校验
+
+### 5.4 限流
+
+复用现有 `SlidingWindowRateLimiter` + `login_attempts` 表：
+
+| 端点 | 限额 |
+|---|---|
+| `/auth/login` | 5 次失败 / 15 分钟 / IP+email |
+| `/auth/register` | 10 次 / 小时 / IP |
+| `/auth/refresh` | 60 次 / 小时 / session |
+| `/auth/authorize` | 120 次 / 小时 / IP |
+
+---
+
+## 六、安全要求
+
+### 6.1 密码哈希
+
+`crypto.scrypt`（Node 内置，零 native 依赖），参数：`N = 2^15`, `r = 8`, `p = 1`, `keylen = 32`，随机 16 bytes salt。
+
+存储格式：`scrypt$N$r$p$<salt_b64>$<hash_b64>`。校验用 `crypto.timingSafeEqual`。
+
+### 6.2 授权码
+
+- 一次性（`used_at` 标记，二次使用即作废整个 session 链）
+- TTL 60 秒
+- `redirect_uri` 必须与 authorize 时完全一致
+- PKCE S256 支持（`code_challenge` / `code_verifier`）；本地自用可选，但**产品侧 SDK 默认开启**
+
+### 6.3 CSRF
+
+- `state` 参数由产品生成并校验（≥16 bytes 随机）
+- 中心 cookie `SameSite=Lax`
+
+### 6.4 审计
+
+`admin_audit` 增加 action：`user.register` / `user.login` / `user.logout` / `session.revoke` / `product_access.grant`。`actor` 扩展为 `owner|operator|<usr_id>`。
+
+### 6.5 密码重置
+
+hub 无邮件通道。首版：**owner 用 CLI 脚本重置**（对齐 `agent-world/packages/server/scripts/reset-password.ts` 的做法）。
+
+预留 `MailChannel` 抽象（`sendVerification` / `sendPasswordReset`），首版实现为 `NoopMailChannel`（重置码落日志/文件，仅本地自用）。
+
+---
+
+## 七、产品侧接入
+
+### 7.1 kit 子路径
+
+`@model-hub/model-kit/auth` 导出：
+
+```ts
+// 验签中间件（本地，不依赖 hub 在线）
+export function createUserAuthMiddleware(opts: {
+  verifyKey: string;        // USER_IDENTITY_VERIFY_KEY
+  selfSlug: string;         // 本产品 project slug
+  requiredScope?: string;   // 可选，scope 守卫
+}): Middleware
+
+// 服务端流程封装
+export function createSsoClient(opts: {
+  hubUrl: string;
+  projectToken: string;     // client_secret
+  selfSlug: string;
+  redirectUri: string;
+}): {
+  authorizeUrl(state: string, scope?: string[]): string;
+  exchangeCode(code: string, verifier?: string): Promise<TokenSet>;
+  refresh(refreshToken: string): Promise<TokenSet>;
+  logout(refreshToken: string): Promise<void>;
+  whoami(accessToken: string): Promise<Whoami>;
+}
+```
+
+### 7.2 接入 checklist（每个产品）
+
+1. hub 侧确认 project 存在 + `allowed_redirect_uris` 已注册 + `product_access` 已授权给目标 org
+2. 产品侧配 `MODEL_HUB_URL` / `MODEL_HUB_TOKEN`（已有）+ `USER_IDENTITY_VERIFY_KEY`
+3. 未登录请求 → 302 到 `authorizeUrl(state)`
+4. `/auth/callback` 路由 → `exchangeCode(code)` → 存本地 session
+5. 受保护路由挂 `createUserAuthMiddleware`
+6. 登出 → `logout(refreshToken)` + 清本地 session
+7. 验证：注册 → 登录 → 刷新 → 跨产品免登 → 登出
+
+---
+
+## 八、默认值（owner 可返工）
+
+| 项 | 默认 |
+|---|---|
+| 唯一标识 | email（小写归一化），不支持手机号/用户名 |
+| 密码哈希 | scrypt（Node 内置） |
+| 邮箱验证 | 不做 |
+| 密码重置 | owner CLI + `NoopMailChannel` 预留 |
+| 个人/企业 | 注册时选 `kind`；个人自动建 personal org |
+| token 体系 | 与 service identity 并列，密钥分开 |
+| access TTL | 900 秒（与 service identity 一致） |
+| refresh TTL | 30 天，DB 存 hash，可撤销 |
+| org 阶段 1 | 加字段 + assignment 校验 + 读面过滤；**不开第二个 org** |
+
+---
+
+## 九、实施顺序
+
+| 步 | 内容 | 验收 |
+|---|---|---|
+| 1 | migration 020–024：users / organizations / memberships / product_access / sessions / auth_codes + 现有表挂 org_id | migration 在容器内应用成功；现有 6 project 归 default org；4 provider `org_id = NULL` |
+| 2 | hub auth 端点 + 密码哈希 + token 签发 + 中心 cookie | curl 注册/登录/refresh/logout/whoami 全通 |
+| 3 | `/auth/authorize` + `/pub/v1/auth/token` + redirect_uri 白名单 + PKCE | 手动跑通授权码流程 |
+| 4 | kit `auth` 子路径 + 验签中间件 + SSO client | kit 单测覆盖验签失败/aud 不匹配/exp 过期 |
+| 5 | auriga 试点接入（联调产品） | 注册 → 登录 → 刷新 → 登出；`/costs` 可见 auriga usage |
+| 6 | org 隔离读面过滤 + assignment 跨 org 校验 | 跨 org assignment 被拒；投影不泄漏 |
+| 7 | 其余产品迁移（zeus → job-agent → commerce → atlas → loom → agent-world） | 每个产品走 §7.2 checklist |
+
+**前置**：`019_service_credentials.sql` 尚未在容器内应用，migration 要从 019 补跑起。容器镜像需重新 build。
+
+---
+
+## 十、待拍板
+
+| # | 项 | 建议 |
+|---|---|---|
+| 1 | email 是否唯一标识（不支持手机号/用户名） | 是 |
+| 2 | 邮箱验证 / 自助密码重置首版是否不做 | 不做（hub 无邮件通道） |
+| 3 | 用户 token 沿用 HS256（与 service identity 同算法、密钥分开） | 是 |
+| 4 | 个人/企业注册时区分还是注册后升级 | 注册时选 |
+| 5 | `product_access` 由 owner 手工授权还是注册时自动开通全部产品 | 待定——建议个人用户自动开通全部，企业用户由 owner 授权 |
+| 6 | access token TTL 是否与 service identity 统一为 900s | 是 |
+
+---
+
+## 附：与既有体系的关系
+
+| 体系 | 归属 | 关系 |
+|---|---|---|
+| service identity（服务/agent） | model-hub 签发 | **并列**，不合并。HS256 + 本地验签 + scope 三段式规则共用 |
+| 模型凭证投影（project token → assignment） | model-hub | 不动。project token 兼作 OAuth `client_secret` |
+| Agent 执行身份（agent-ops Runtime/Role/Profile） | agent-ops | 不动 |
+| 外部 BYOK key | 各产品自持 | 不动（owner 已拍板：产品侧全包，hub 只给规范） |
+| 产品侧 RBAC | 各产品 | 不动。hub 只回答「你是谁」，不回答「你能做什么」 |
