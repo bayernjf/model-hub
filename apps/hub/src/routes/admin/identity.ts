@@ -135,10 +135,14 @@ export function adminIdentityRoutes(
   // ---- organizations --------------------------------------------------
 
   routes.get('/orgs', (c) => {
+    // The product total is resolved once: the console renders "granted / total"
+    // per row, and asking each row to fetch it would be N+1 for a constant.
+    const totalProducts = projectRepo.list().length;
     const orgs = identityRepo.listOrgs().map((org) => ({
       ...org,
       members: identityRepo.listMembersByOrg(org.id).length,
       allowed_products: identityRepo.listAllowedProjectSlugs(org.id).length,
+      total_products: totalProducts,
     }));
     return c.json({ orgs });
   });

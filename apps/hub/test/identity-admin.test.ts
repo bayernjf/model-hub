@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { login, makeTestApp, type TestApp } from './helpers.js';
 
