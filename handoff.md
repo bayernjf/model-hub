@@ -3,7 +3,7 @@
 ## 待办登记（标准）
 
 > 本段是本产品唯一活跃待办入口；详细背景见下方原有章节。完成一项改 `[x]`，并在“最近变更 / Recently shipped”留证据。
-> 最近同步：2026-12-03
+> 最近同步：2026-12-06
 
 <!-- tier0:todos v1 -->
 | id | title | status | priority | owner | next | evidence | updated |
@@ -13,6 +13,7 @@
 | MH-03 | W7-5 生产宿主机部署 | planned | p3 | self | 后置：按云服务器方案部署并跑 healthz + 备份；本地 MVP 不依赖 | `DEPLOYMENT.md` | 2026-12-03 |
 | MH-04 | zeus Jev 专用决策模型注册 | done | p2 | self | Jev 已下线，zeus 决策后端改用 ark-code-latest 走 hub 主路径，原 Jev 注册无需进行 | `handoff.md` | 2026-11-27 |
 | MH-05 | ASR WebSocket 探测能力 | done | p2 | self | 已完成（2026-11-19，commit `7338606`） | `apps/hub/src/connection-test.ts:395` | 2026-11-25 |
+| MH-06 | Usage 上报统一接入 | planned | p2 | self | 评审 `docs/10-usage-metering.md`，拍板“一产品一 project”、调用明细+问答汇总范围 | `docs/10-usage-metering.md` | 2026-12-06 |
 <!-- /tier0:todos -->
 
 > 2026-12-03 blocker 分层：`MH-02` = `prod`（Agnes 视频真实生成复测，挡对外/上生产；本地核心模型网关不依赖）。`MH-03` 为 planned 后置。跨 Tier 汇总见 `bayjf/docs/TIER-BLOCKERS.md`。
@@ -40,7 +41,7 @@ ASR 探测实现见 `probeAsrWs`（`apps/hub/src/connection-test.ts:395`），�
 
 ## 当前状态
 
-Tier 0 模型枢纽本地闭环；当前 blocker 为 `MH-02`（视频 L2 per-provider 方言复测，prod），另有 1 项 planned。
+Tier 0 模型枢纽本地闭环；当前 blocker 为 `MH-02`（视频 L2 per-provider 方言复测，prod），另有 2 项 planned（`MH-03`、`MH-06`）。
 
 ## 文档地图
 
