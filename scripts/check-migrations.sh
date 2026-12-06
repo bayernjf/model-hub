@@ -25,6 +25,12 @@ expected_tables=(
   model_test_results
   billing_periods
   service_credentials
+  users
+  organizations
+  memberships
+  product_access
+  sessions
+  auth_codes
 )
 
 fail=0
@@ -44,10 +50,11 @@ while IFS= read -r file; do
   expected_number=$((expected_number + 1))
 done <<< "$files"
 
-# 2. Each file either creates a table (IF NOT EXISTS) or alters an existing
-#    one; ALTER-only migrations (e.g. 009 adding a column) are allowed.
+# 2. Each file either creates a table (IF NOT EXISTS), alters an existing one
+#    (e.g. 009 adding a column), or rewrites data (023 backfilling the org
+#    columns). A pure backfill creates no schema and is still a migration.
 while IFS= read -r file; do
-  if ! grep -qE 'CREATE TABLE IF NOT EXISTS|ALTER TABLE' "$MIGRATION_DIR/$file"; then
+  if ! grep -qE 'CREATE TABLE IF NOT EXISTS|ALTER TABLE|UPDATE ' "$MIGRATION_DIR/$file"; then
     echo "FAIL: $file neither creates nor alters a table"
     fail=1
   fi
