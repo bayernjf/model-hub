@@ -452,7 +452,7 @@ hub 侧的保证：`usage_events.user_id` nullable（见 §3.2）；project toke
 | 2 | hub auth 端点 + 密码哈希 + token 签发 + 中心 cookie | curl 注册/登录/refresh/logout/whoami 全通 | **已完成**（`ceb826d`） |
 | 3 | `/auth/authorize` + `/pub/v1/auth/token` + redirect_uri 白名单 + PKCE | 手动跑通授权码流程 | **已完成**（`ceb826d`） |
 | 4 | kit `auth` 子路径 + 验签中间件 + SSO client | kit 单测覆盖验签失败/aud 不匹配/exp 过期 | **已完成**（`87c5c76`） |
-| 5 | auriga 试点接入（联调产品） | 注册 → 登录 → 刷新 → 登出；`/costs` 可见 auriga usage | 未开始 |
+| 5 | auriga 试点接入（联调产品） | 注册 → 登录 → 刷新 → 登出；`/costs` 可见 auriga usage | **模型侧已完成 2026-12-06；登录未做** |
 | 6 | org 隔离读面过滤 + assignment 跨 org 校验 | 跨 org assignment 被拒；投影不泄漏 | 未开始 |
 | 7 | 其余产品迁移（zeus → job-agent → commerce → atlas → loom → agent-world） | 每个产品走 §7.2 checklist | 未开始 |
 
@@ -494,3 +494,34 @@ hub 侧的保证：`usage_events.user_id` nullable（见 §3.2）；project toke
 | Agent 执行身份（agent-ops Runtime/Role/Profile） | agent-ops | 不动 |
 | 外部 BYOK key | 各产品自持 | 不动（owner 已拍板：产品侧全包，hub 只给规范） |
 | 产品侧 RBAC | 各产品 | 不动。hub 只回答「你是谁」，不回答「你能做什么」 |
+
+### 9.2 auriga 试点：模型侧已接入（2026-12-06）
+
+auriga 换掉了自研的 `src/model/hub.ts`（131 行），改用 `@model-hub/model-kit` 提供目录、解析、凭证与上报，**但保留了自己的 OpenAI-compatible driver**。
+
+**为什么不直接用 kit 的 `chat`/`stream`**：kit 的 driver 只读 `content` 和 `delta`（源码里 `tool_call` 出现 0 次），而 auriga 是 agent harness，核心就是 tool call loop。kit 拿不出 tool_calls，这条路走不通。所以分层是——kit 给「hub 欠产品的四样东西」，driver 仍归产品。这也是 §7.3「hub 只提供接口和规范」在代码上的落地形态。
+
+**改了什么**：
+
+| 项 | 之前 | 现在 |
+|---|---|---|
+| 目录 | 每次 `fetchHubCatalog` 现拉 | kit 的 ETag 缓存 + 5 分钟后台刷新，一份 catalog 全进程共享 |
+| 解析 | 自己 find by model/alias | `kit.resolve(alias)` / `kit.primary('text')` |
+| assignment_id | **丢弃** | 保留并写进 usage |
+| pricing | **丢弃** | hub 侧按 assignment 计价（cost_micros） |
+| usage 上报 | **完全没有** | 每次调用后 `postUsage`（feature=`chat`，billing=`builtin`） |
+| 部署形态 | 直接顶层 import | lazy 动态导入，`--version` 不依赖 hub 包 |
+
+**实测（生产容器，三次真实调用）**：
+
+```
+feature=chat  assignment_id=asn_07e815c4b26b5667ba6371b5933a843a
+input=6889  output=16  cost_micros=17463
+org_id=org_00000000000000000000000000000001  user_id=null
+```
+
+`cost_micros` 非零证明 assignment 的 pricing 真正参与了计价；`user_id` 为 null 是因为 auriga 目前只有 project token，没有用户身份（步骤 5 的登录部分）。
+
+**同轮修掉的 hub 缺陷**：`usage_events` 的 `org_id`/`user_id` 列在 023/024 加好并回填了存量 660 行，但**写入路径从没写过这两列**，迁移后每条新上报都是 `org_id = NULL`，会从所有 org 维度汇总里漏掉。已补 `ProjectView.org_id` 暴露 + `POST /pub/v1/usage` 落库（`22a2020`）。
+
+**仍未做**：`auriga auth login`（loopback + PKCE，§7.3）。它不阻塞模型链路——§7.4 要求「未登录必须继续可用」，当前正是这个状态。
