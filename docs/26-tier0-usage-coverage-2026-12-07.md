@@ -1,0 +1,138 @@
+# Tier 0 用量覆盖实测（2026-12-07）
+
+身份与模型两个维度在 `25-tier0-sso-runtime-2026-12-07.md` 里已经逐产品走完三段跳转。
+这份文档只回答一个问题：**九个 Tier 0 产品里，有几个的 token 真的记进了 hub，剩下的为什么没记。**
+
+所有数字取自 hub 容器的 SQLite：
+
+```bash
+docker exec model-hub node --experimental-sqlite -e "
+const {DatabaseSync}=require('node:sqlite');
+const db=new DatabaseSync('/data/model-hub.db',{readOnly:true});
+console.log(db.prepare('select p.slug, ... from projects p').all());"
+```
+
+查询时间 2026-12-07 22:29（CST）。
+
+## 一、三维矩阵
+
+| 产品 | 登录走 hub | 模型走 hub 目录 | 用量进 hub | 实测依据 |
+|---|---|---|---|---|
+| auriga | ✅ | ✅ 2 个 assignment | ✅ **378 条**，最新 14:29 | 事件表实时增长 |
+| zeus | ✅ | ✅ 6 个 assignment | ✅ **596 条** | 最新 2026-11-25，本轮未造新流量 |
+| loom | ✅ | ✅ 1 个 assignment | ✅ **本轮打通**，1 条 | 修复后首次落库，见第二节 |
+| atlas | ✅ | ✅ 3 个 assignment | ❌ 设计不报 | BYOK：用户自带 key，`cost_micros` 恒 null |
+| agent-world | ✅ | ✅ 3 个 assignment | ❌ 无流量 | `runs` 表 0 行，从未真正跑过任务 |
+| commerce | ✅ | ❌ **0 个 assignment** | ❌ 无流量 | 连目录都没分配，调用也解析不到模型 |
+| job-agent | ✅ | ✅ 1 个 assignment | ⚠️ 3 条（2026-11-16） | 只跑过一次验证 |
+| argus | ❌ 未注册 project | — | — | 无任何模型调用 |
+| themis | ❌ 未注册 project | — | — | 无任何模型调用 |
+| tier0-local | — | ✅ 3 个 assignment | ✅ 55 条 | 本地杂项调用 |
+
+**能算"完整记下来"的是三家：auriga、zeus、loom。** 另外三家有通路但没流量（agent-world、commerce、job-agent），
+两家按设计不该有（atlas 的 BYOK），两家不适用（argus、themis）。
+
+## 二、loom 为什么一直是 0 条
+
+上一轮把 `gateway.chat` / `gateway.embed` 接上了 `hub.report_usage`，代码看着对、单测也绿，
+但真打一次模型之后 hub 里一条都没有。根因不在 gateway，在 **`feature` 字段**：
+
+hub 的 `UsageReportSchema` 把 `feature` 定义成**封闭枚举**（`apps/hub/src/reporting-schemas.ts`
+的 `USAGE_FEATURES`，共 27 个标签），注释写得很明白——它是成本看板的低基数分组键，
+未知标签直接 400 拒，不许静默碎片化图表。
+
+而 loom 传的是自己的场景名：`ARTICLE-GEN`、`CAT-RECOG`、`CARD-REWRITE`……全部不在枚举里，
+于是每次上报都是 `400 Bad Request`，被 `report_usage` 的 `except Exception` 吞成一行 warning。
+**事件从来没进过库**，所以"接了上报"和"有数据"之间差着一整个枚举。
+
+同一根因还有第二处：`video_studio/service.py` 直接 `feature=VIDEO_GEN_SCENE`（值是 `"VIDEO-GEN"`），
+视频用量同样一直是 400。
+
+修法是按模态归并到已登记标签，scene 维度的细分留在本仓审计里：
+
+| loom 模态 | 上报的 feature |
+|---|---|
+| text | `text` |
+| image | `image` |
+| video | `video` |
+| embedding | `embed` |
+
+`_hub_feature()` 做这件事，`_HUB_FEATURE_BY_MODALITY` 是那张表；视频路径改成字面量 `"video"`。
+两条都加了单测：一条钉映射结果，一条钉"这五个值必须都在 hub 的枚举里"，防止有人再改回去。
+
+### 修复后的实测
+
+```
+$ docker exec -w /app infra-backend-1 python /tmp/loom-dbg.py
+OK doubao-seed-evolving 356 1344
+```
+
+落库结果：
+
+```
+feature  provider  model                 assignment_id                          in    out   cost_micros  ts
+text     ark       doubao-seed-evolving  asn_ea33a7e7bfe8574af9107c434cdff1bc  356   1344  6368         2026-12-07T14:26:10Z
+```
+
+356 输入 / 1344 输出 / 6368 微美元，与调用返回的 token 数逐位一致。
+
+## 三、剩下五家为什么没数据
+
+**atlas —— 设计如此。** BYOK 产品侧全包，hub 只给目录不给 key，`billing_source` 记 `byok`、
+`cost_micros` 留 null。它不产生记账事件不是缺陷，是分工。
+
+**agent-world —— 有通路无流量。** 3 个 assignment 都在，`runs` 表 0 行。这不是代码问题，
+是它还没被真正用过；等有真实任务跑起来自然会有数。
+
+**commerce —— 缺配置。** `assignments` 表里 commerce 是 0 行，连 `text` 都没分配。
+它的 SSO 是通的（`ops_session` 正常），但模型面调不到 hub 目录，所以既不会走 hub 也不会报用量。
+补一条 assignment 即可，属于配置动作，不需要改代码。
+
+**job-agent —— 只验过三次。** 2026-11-16 的 3 条事件，之后没再跑过。
+
+**argus / themis —— 不适用。** 两个仓没有任何模型调用（纯工具/知识类），hub 里也没注册 project。
+它们要不要建 project、要不要加 CLI 级 hub 身份，是产品定位问题，不是接入问题。
+
+## 四、这轮改了什么
+
+| 仓 | 文件 | 内容 |
+|---|---|---|
+| loom | `backend/app/core/model_registry/gateway.py` | `_hub_feature()` + 模态映射表，`_report_hub_usage` 改用映射后的标签 |
+| loom | `backend/app/content/video_studio/service.py` | 视频用量 `feature` 由 `VIDEO-GEN` 改为 `video` |
+| loom | `backend/tests/test_hub_projection.py` | 两条新单测：映射结果、枚举闭合 |
+| loom | `infra/docker-compose.yml` | 前端端口回归契约的 `3000:3000` |
+| loom | `infra/docker-compose.local.yml` | 新增本地 overlay：前端挪 3031 + 回调地址跟着改 |
+| loom | `.github/workflows/ci.yml` | `infra-static` 门纳入新 overlay |
+
+顺带修掉的一个契约冲突：上一轮把基座的 `ports` 从 `3000:3000` 改成了 `3031:3000`，
+撞上 `test_deployment_artifacts_contract` 的部署断言（前端必须发布 3000）。
+正确的分层是**基座守契约、本地用 overlay 改端口**，所以基座改回 `3000:3000`，
+新增 `docker-compose.local.yml` 承接本机 3031 这个事实。两个测试文件现在都是绿的。
+
+## 五、复现
+
+```bash
+# 1. 造一次真实调用（容器内，走 gateway → hub 模型 → 上报）
+docker cp /tmp/loom-dbg.py infra-backend-1:/tmp/loom-dbg.py
+docker exec -w /app infra-backend-1 python /tmp/loom-dbg.py
+
+# 2. 查落库
+docker exec model-hub node --experimental-sqlite -e "
+const {DatabaseSync}=require('node:sqlite');
+const db=new DatabaseSync('/data/model-hub.db',{readOnly:true});
+console.log(db.prepare(\"select feature,model,input_tokens,output_tokens,cost_micros,ts
+  from usage_events where project_id='prj_5c138bc4b8cb3847d1c2cfc3da005367'
+  order by ts desc limit 5\").all());"
+```
+
+注意：脚本里必须自己调一次 `hub.sync_hub_projection()`。投影是**进程内单例**，
+新起的 Python 进程默认没有投影，会静默回退 synthetic 而不报错——第一版脚本就是这么被骗过去的。
+
+## 六、仍然不完整的地方
+
+- **loom 的图片路径没有上报。** `resolve_image_route` 只有路由解析，没有对应的 `report_usage` 调用；
+  目前也没有图片场景在用，属于"等有需求再补"。
+- **`feature` 丢失了 scene 维度。** hub 只看到 `text`，看不到是哪个技能烧的 token。
+  要恢复这一层，得在 usage 契约里加一个可选的 `scene` 字段——这是 hub 侧的契约变更，需要单独拍板。
+- **zeus 本轮没有造新流量。** 596 条是 2026-11-25 之前的历史，它的上报代码这轮没动过，
+  所以判定为"通路在"，但严格说这不是本轮的运行时证据。
