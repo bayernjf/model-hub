@@ -129,7 +129,7 @@ Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用�
 
 - `UsageReportSchema.feature` 从 `min(1).max(64)` 改为 `z.enum(USAGE_FEATURES)`；白名单覆盖当前 surfaces（`chat`、`embed`、`textgen`、`vision`、`decision:choice`、`cli.chat` 等），排除 `pricing-verify` / `m3a1-proof` / `m3a2-proof` / `e2e-business-simulation` 等临时值。`contracts/schemas/usage-request.json` 与 fixture 同步。
 - Provider 写入只接受 `openai-compatible`；`anthropic` / `gemini` 仍在 `PROTOCOLS` 词汇表里，但会在 `validateProviderCreate/Update` 直接 400，避免“配置成功、调用全挂”。
-- 验证：`typecheck` + 57 文件 / 538 项 + `build` 全绿；contract fixture 已改为 `cli.chat`。**未 push**。
+- 验证：`typecheck` + 57 文件 / 538 项 + `build` 全绿；contract fixture 已改为 `cli.chat`。活容器重建后实测：`POST /api/admin/providers` 的 `protocol=anthropic` 返回 400；`POST /pub/v1/usage` 的 `feature=pricing-verify` 返回 400。**未 push**。
 
 ## 2026-12-06 管理面删除能力（P1）
 
