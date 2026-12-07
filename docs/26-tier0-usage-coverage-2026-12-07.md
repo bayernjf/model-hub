@@ -271,3 +271,48 @@ pre-commit 会跑 typecheck，用系统默认的 Node 22 提交会直接被
 | `feature` 语义 | 一律是 hub 枚举里的低基数标签，不再混入模型 alias 或内部 caller 名 |
 | 仍未上报 | argus / themis 无模型调用；commerce 的 growth-os 预留入口尚未被业务调用 |
 
+### 7.9 JD 抽取：最后一块只在本地记账的用量
+
+job-agent 的钱包里有三笔 LLM 支出——润色、求职信、JD 抽取。前两笔早就
+`reportUsage` 到 hub 了，第三笔一直只写本地 `usage_events`。原因不在上报
+逻辑，在**装配顺序**：
+
+```ts
+// jd 端口在 235 行按 LLM_* env 装配
+// hubCatalog 在 265 行才创建
+```
+
+JD 端口先建、hub 后到，于是它永远拿的是 env 凭证那一条路。即使 hub 完全
+可用，这笔 token 也不会出现在共享账本上。
+
+修法是把覆盖放在 hub 装配之后，且只覆盖这一个端口：
+
+- `index.ts` 在 `hubCatalog` 就绪后调 `resolveBuiltin()`，把 `builtin.jd` 装进
+  `agentConfig.jdExtractor`，并把 `builtin.model.assignmentId` 写进
+  `jdExtractorMeta`（新增字段，纯 env 装配时为 `null`）
+- `agentConfig.jdUsageReport` 是新增的上报通道，闭包捕获 `hubCatalog`，
+  固定 `feature: 'jd_extraction'`
+- `agent-runner.ts` 的 `enrichReadyIntentsWithJd` 在抽取成功后先写本地表，
+  再调 `jdUsageReport`；两层都包了 try/catch，上报坏了不能吞掉报告本身
+
+**hub 侧同时扩了枚举**：`USAGE_FEATURES` 原本没有 `jd_extraction`，
+不先加就是 400。已加到 `reporting-schemas.ts` 和 `contracts/schemas/usage-request.json`，
+并把 `model-hub` 镜像重建上线。
+
+验证方式（避免用假数据污染账本，测完即删）：
+
+```bash
+curl -s -X POST http://127.0.0.1:8791/pub/v1/usage \
+  -H "Authorization: Bearer $MODEL_HUB_TOKEN" \
+  -d '{"project":"job-agent","feature":"jd_extraction",...}'
+# → {"accepted":true}  HTTP 200
+```
+
+前三次 400 的报错分别是 `http_status` / `cached` / `ts` 缺失——这是
+`UsageReportSchema.strict()` 的正常拒收，不是 feature 的问题；`feature`
+那关第一次就过了。
+
+**仍有一个开关没开**：`AGENT_JD_LLM_ENABLED` 在本机 `.env` 里未设置，
+所以 JD 抽取整条链路目前不会触发。接线已完成，打开即上报；是否开、
+按什么频率开，属于成本决定，留给 owner。
+
