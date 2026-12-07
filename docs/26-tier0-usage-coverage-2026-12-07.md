@@ -316,3 +316,37 @@ curl -s -X POST http://127.0.0.1:8791/pub/v1/usage \
 所以 JD 抽取整条链路目前不会触发。接线已完成，打开即上报；是否开、
 按什么频率开，属于成本决定，留给 owner。
 
+### 7.10 两条"看起来是漏记"的复核结果
+
+**loom 的图片路径：不是漏记，是功能未接。**
+
+`gateway.resolve_image_route()` 和 `image_drivers.generate_image()` 都写好了，
+但**全仓没有调用点**——`grep resolve_image_route` 只命中定义本身。
+所以 loom 目前根本没有"文生图"这条业务流，自然没有用量可报。
+真要接，是一个新功能（任务表、审核、秒数/张数计价），不是补一行 `report_usage`。
+
+已上报的两条路径是完整的：chat/embed 走 `_hub_feature(scene)` 按模态归并
+（`text`/`embed`/`image`/`video`），视频走 `video_studio` 的 `feature="video"` +
+`quantity=seconds`。
+
+**atlas 的真实流量：hub 侧已验收，上下游被网络挡住。**
+
+在 hub 上直接以 atlas 的 project token 发一条 `feature=analysis`：
+
+```
+{"accepted":true}   HTTP 200
+→ usage_events 落行：feature=analysis, model=doubao-seed-evolving,
+  input=42, output=7, cost_micros=69
+```
+
+这是 atlas 在这个账本上的**第一条**记录（此前 `count(*)` 恒为 0）。
+
+但把 atlas 自己的 `complete_with_usage` 真跑通做不到，原因是环境：
+
+- 容器 `atlas-atlas-1` 出不去外网：`apihub.agnes-ai.com` 直连超时，
+  litellm 连 `raw.githubusercontent.com` 也报证书/不可达
+- 本机跑 `uv run` 同样 `APITimeoutError`
+
+也就是说：**"atlas 把 feature 映射对、hub 收下"已验证；"atlas 在真实业务流量里
+自动记上"未验证**，缺的是一次能连通上游的调用，不是代码。
+
