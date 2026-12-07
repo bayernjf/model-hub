@@ -32,6 +32,7 @@ export const USAGE_FEATURES = [
   'decision:score',
   'resume_polish',
   'cover_letter',
+  'jd_extraction',
   'dream',
   'eval',
   'analysis',
