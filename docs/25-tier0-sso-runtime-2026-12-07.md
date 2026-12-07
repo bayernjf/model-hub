@@ -110,8 +110,19 @@ loom 的做法是让前端成为唯一入口：`next.config.mjs` 把 `/api/*` re
 注意 loom 后端没有 `/status` 路由（只有 login/callback/me/logout），所以页面无法预先探测开关状态，
 SSO 关着时点击按钮会得到 404——这已在页面文案里提示。
 
-## 九、仍未做的
+## 九、登录态展示
+
+| 产品 | 做法 | 状态 |
+|---|---|---|
+| atlas | 前端一直有 `/api/auth/me` + `getStoredPrincipal`，登录后即持有身份 | 已有 |
+| commerce | `ops_session` 里带 `username` / `role`，页面按 session 渲染 | 已有 |
+| loom | 本次在 `ShellLayout` 里服务端请求 `/api/auth/model-hub/me`，顶栏右侧显示邮箱 | 已补 |
+
+loom 的实现刻意做成"装饰性"：后端返回非 200、网络不可达或没有 cookie 时统一得到 `null`，
+页面照常渲染，只是不显示邮箱。身份查询不该把一个能用的后台变成 500。
+
+验证：`/zh-CN/workbench` 带会话渲染出 `michael@local.test`，不带会话为 0 处，两者都 200。
+
+## 十、仍未做的
 
 - **job-agent（Tier 1）**：白名单已登记，未接。
-- **登录态展示**：atlas 与 commerce 能登进来，但页面还没有显示"当前是哪个 hub 用户"；loom 有 `/me` 可取，
-  页面同样未接线。
