@@ -26,6 +26,7 @@
 | [`model-management.md`](model-management.md) | 模型管理与激活（model-hub 控制面说明） |
 | [`provider-key-rotation.md`](provider-key-rotation.md) | 多 API Key 轮换（同厂商多套餐）技术设计 |
 | [`ui-ux-review-2026-12-01.md`](ui-ux-review-2026-12-01.md) | model-hub UI/UX 评审（2026-12-01） |
+| [`25-tier0-sso-runtime-2026-12-07.md`](25-tier0-sso-runtime-2026-12-07.md) | Tier 0 三家产品的运行时 SSO 验收（2026-12-07） |
 | [`video-integration.md`](video-integration.md) | model-hub 视频模型接入参考（Agnes Video 2.5 Flash） |
 | [`voice-integration.md`](voice-integration.md) | model-hub 语音模型接入参考（火山方舟 Agent Plan） |
 
