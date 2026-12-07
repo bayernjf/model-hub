@@ -281,6 +281,16 @@ export class ModelKit {
     });
   }
 
+  // The hub validates `feature` against a closed enum of surface labels; a
+  // model alias is not one. The two were conflated once — every report sent
+  // the alias as `feature`, so any project whose alias was not in the enum had
+  // its whole ledger rejected (and, with no observer configured, silently).
+  // `options.feature` lets a product name its own surface; the per-call default
+  // is the modality that produced the row.
+  private usageFeature(surface: string): string {
+    return this.options.feature ?? surface;
+  }
+
   // Fire a usage report after a call. BYOK is reported with no hub cost.
   // Degraded calls (rerouted by budget governance) are flagged so the hub
   // ledger can attribute the spend (FR6-2).
@@ -351,7 +361,7 @@ export class ModelKit {
       },
       this.fetchImpl,
     );
-    this.reportUsage(alias, model, result.usage, result.httpStatus, degraded, opts?.usageDimensions);
+    this.reportUsage(this.usageFeature('chat'), model, result.usage, result.httpStatus, degraded, opts?.usageDimensions);
     return degraded ? { ...result, degraded } : result;
   }
 
@@ -383,7 +393,7 @@ export class ModelKit {
       if (chunk.usage) usage = chunk.usage;
       yield degraded && chunk.done ? { ...chunk, degraded } : chunk;
     }
-    this.reportUsage(alias, model, usage, 200, degraded, opts?.usageDimensions);
+    this.reportUsage(this.usageFeature('stream'), model, usage, 200, degraded, opts?.usageDimensions);
   }
 
   // Embed text into vectors (synchronous). Reports the provider-echoed
@@ -399,7 +409,7 @@ export class ModelKit {
       this.fetchImpl,
     );
     this.reportUsage(
-      alias,
+      this.usageFeature('embed'),
       model,
       result.usage
         ? { prompt_tokens: result.usage.prompt_tokens, completion_tokens: 0 }
@@ -426,7 +436,7 @@ export class ModelKit {
       { model, prompt, size: opts?.size, signal: opts?.signal },
       this.fetchImpl,
     );
-    this.reportUsage(alias, model, null, result.httpStatus, degraded, opts?.usageDimensions);
+    this.reportUsage(this.usageFeature('image'), model, null, result.httpStatus, degraded, opts?.usageDimensions);
     return degraded ? { ...result, degraded } : result;
   }
 
@@ -451,7 +461,7 @@ export class ModelKit {
       },
       this.fetchImpl,
     );
-    this.reportUsage(alias, model, null, result.httpStatus, degraded, opts?.usageDimensions);
+    this.reportUsage(this.usageFeature('video'), model, null, result.httpStatus, degraded, opts?.usageDimensions);
     return degraded ? { ...result, degraded } : result;
   }
 
@@ -467,7 +477,7 @@ export class ModelKit {
       { model, text, signal: opts?.signal },
       this.fetchImpl,
     );
-    this.reportUsage(alias, model, null, result.httpStatus, degraded, opts?.usageDimensions);
+    this.reportUsage(this.usageFeature('tts'), model, null, result.httpStatus, degraded, opts?.usageDimensions);
     return degraded ? { ...result, degraded } : result;
   }
 
@@ -502,7 +512,7 @@ export class ModelKit {
       },
       factory,
     );
-    this.reportUsage(alias, model, null, 200, degraded, opts?.usageDimensions);
+    this.reportUsage(this.usageFeature('asr'), model, null, 200, degraded, opts?.usageDimensions);
     return degraded ? { ...result, degraded } : result;
   }
 

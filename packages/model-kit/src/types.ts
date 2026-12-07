@@ -222,4 +222,12 @@ export interface ModelKitOptions {
    * only makes the swallow visible to the caller's operator surface.
    */
   onUsageReportError?: (reason: string) => void;
+  /**
+   * Surface label sent as `feature` on every usage report. The hub validates
+   * it against a closed enum (see `USAGE_FEATURES`); when unset the kit uses
+   * the modality of the call (`chat`, `stream`, `embed`, `image`, `video`,
+   * `tts`, `asr`). Set this when a product needs its spend grouped by surface
+   * (e.g. `resume_polish`) rather than by modality.
+   */
+  feature?: string;
 }
