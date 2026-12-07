@@ -222,3 +222,52 @@ auriga 还有一个容易误判的点：**上游不返回 `usage` 时它一条�
 验证：`MODEL_HUB_DISABLED=1 pnpm --filter @agent-world/server exec vitest run src/api.model-catalog.test.ts`
 → 11 passed。CI 没有 `.env`，所以是**本地专有的红**，不是回归。
 
+### 7.7 atlas 与 job-agent：不是"没接"，是"接了但发错"
+
+之前把它们记成"没有 kit 依赖"，实际两家都已接完身份、目录，缺的是同一个东西。
+
+**atlas（Python）** —— 目录、SSO、上报三样齐全：
+
+- `src/atlas/llm/hub.py` 用 `model_hub_client` 拉目录，`HUB_PROJECT_SLUG = "atlas"`
+- `src/atlas/api/routers/model_hub_sso.py` 走 PKCE
+- `src/atlas/llm/metering.py` 的 `_report_usage_to_hub` 在 `assignment_id` 存在且
+  非 BYOK 时上报
+
+问题出在这一行：
+
+```python
+feature=caller,          # caller 是 "condition_llm" / "cycle_judge" / "ai_decision"
+```
+
+`condition_llm`、`cycle_judge` 都不在 hub 的 27 个标签里，每次必 400；而包住它的
+`except` 写的是 `logger.debug("hub usage background report failed")`，
+**一条被拒的上报和一次根本没发生的调用，在日志里长得一模一样**。
+这就是 atlas 有 3 个 assignment 却 0 条用量的原因。
+
+修法：加 `_HUB_FEATURE_BY_CALLER`（`cycle_judge → judge`、`condition_llm → analysis`、
+未知 → `chat`），并把 `hub.report_usage` 的 `except` 拆成 4xx（error，带响应体）
+与 5xx/网络（warning）。
+
+**job-agent** —— 依赖是 vendored 的 `@model-hub/model-kit@0.4.0` tarball，
+一个已经不再发布的 scope，等于比所有产品落后两个版本。`reportUsage` 有两处静默：
+
+1. `if (!model) return` —— assignment 不在目录里就悄悄丢
+2. `postUsage(...)` 没传观察者 —— 4xx 无痕
+
+修法：换到 `@bayjf/model-kit@^0.5.1`，两处都改为打日志（4xx 标 rejected），
+并给 `ResolvedBuiltin` 补 `jd`，为 JD 抽取走 hub 投影铺路。
+
+一个绕不开的坑：`job-agent` 的 `engines.node` 是 `>=24.22.2`，而 husky 的
+pre-commit 会跑 typecheck，用系统默认的 Node 22 提交会直接被
+`ERR_PNPM_UNSUPPORTED_ENGINE` 拦下。提交前必须
+`export PATH=/tmp/node-v24.22.2-darwin-arm64/bin:$PATH`。
+
+### 7.8 收口后的统一口径
+
+| 项 | 状态 |
+|---|---|
+| kit 版本 | 五个 JS 产品全部 `@bayjf/model-kit@0.5.1`；job-agent 从 0.4.0 追平 |
+| 上报失败可见性 | zeus / auriga / commerce / job-agent / atlas / loom 六家都区分 4xx 与 transport |
+| `feature` 语义 | 一律是 hub 枚举里的低基数标签，不再混入模型 alias 或内部 caller 名 |
+| 仍未上报 | argus / themis 无模型调用；commerce 的 growth-os 预留入口尚未被业务调用 |
+
