@@ -76,6 +76,9 @@ text     ark       doubao-seed-evolving  asn_ea33a7e7bfe8574af9107c434cdff1bc  3
 
 356 输入 / 1344 输出 / 6368 微美元，与调用返回的 token 数逐位一致。
 
+容器重建（镜像里带着修复，不是 `docker cp` 进去的）之后再打一次，仍然落库：
+`356 / 600 / 3020 micros`，`ts=2026-12-07T14:39:19Z`。
+
 ## 三、剩下五家为什么没数据
 
 **atlas —— 设计如此。** BYOK 产品侧全包，hub 只给目录不给 key，`billing_source` 记 `byok`、
@@ -84,9 +87,10 @@ text     ark       doubao-seed-evolving  asn_ea33a7e7bfe8574af9107c434cdff1bc  3
 **agent-world —— 有通路无流量。** 3 个 assignment 都在，`runs` 表 0 行。这不是代码问题，
 是它还没被真正用过；等有真实任务跑起来自然会有数。
 
-**commerce —— 缺配置。** `assignments` 表里 commerce 是 0 行，连 `text` 都没分配。
+**commerce —— 缺配置（已补）。** `assignments` 表里 commerce 原本是 0 行，连 `text` 都没分配。
 它的 SSO 是通的（`ops_session` 正常），但模型面调不到 hub 目录，所以既不会走 hub 也不会报用量。
-补一条 assignment 即可，属于配置动作，不需要改代码。
+本轮补了一条 `text → doubao-seed-evolving` 的 assignment（`asn_0c33202591248612ac7cb8cd5df634ed`），
+通路已具备，等它自己产生流量即可，不需要改代码。
 
 **job-agent —— 只验过三次。** 2026-11-16 的 3 条事件，之后没再跑过。
 
