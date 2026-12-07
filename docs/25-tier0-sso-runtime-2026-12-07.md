@@ -84,9 +84,34 @@ wheel 通过 `COPY .build-tmp/ /wheels/` 进镜像，构建完删掉 `.build-tmp
 **根治**：把客户端发到 PyPI（`model-hub-client@0.3.0` 已构建好，缺发布凭证），Dockerfile 改成
 普通版本号依赖，容器网络就不再需要访问 GitHub。
 
-## 八、仍未做的
+## 八、UI 登录入口
 
-- **各产品自己的 UI 登录页**：三家现在只有后端路由，页面上还没有"用 model-hub 登录"的按钮。
-  访问 `/…/login` 能跑通，但用户不会手敲这个 URL。
-- **loom 前端**：`infra-frontend-1` 仍是旧镜像，本次只重建了 backend。前端要展示身份信息才需要重建。
+首次记录时写成"三家都没有 UI 入口"是错的，实测只有 loom 缺：
+
+| 产品 | 入口 | 状态 |
+|---|---|---|
+| atlas | 根路径未登录时渲染 `Login.tsx`，探测 `/api/auth/model-hub/status` 后显示模型中枢登录按钮（SPA 内部状态切页，没有 `/login` 路径） | 已有 |
+| commerce | `/login`（`login.astro`）直接给 `/auth/model-hub/login?returnTo=…` | 已有 |
+| loom | 本次新增 `/[locale]/login` | 已补 |
+
+loom 的做法是让前端成为唯一入口：`next.config.mjs` 把 `/api/*` rewrite 给 backend，
+`LOOM_MODEL_HUB_PUBLIC_URL` 随之改成 `http://127.0.0.1:3031`，回调落在浏览器已经在的端口上。
+
+两个坑值得记：
+
+- rewrite 的目标地址在 `next build` 时就被序列化进 `routes-manifest`，运行时改环境变量不生效。
+  回退值必须写成容器内可达的 `http://backend:8000`，否则会退回 `localhost:3032` 并 `ECONNREFUSED`。
+- `<a href="/api/...">` 会被 ESLint 的 `no-html-link-for-pages` 拦下（它把 API 路由当成了页面）。
+  这一段必须是整页跳转，按行禁用该规则，不能换成 `Link`。
+
+验证：`/zh-CN/login` 渲染出按钮 → 302 到 hub → 回调种下 `loom_hub_session` → `/api/auth/model-hub/me`
+返回 `michael@local.test`；`/api/health` 仍走 Next 自己的 route handler，未被 rewrite 干扰。
+
+注意 loom 后端没有 `/status` 路由（只有 login/callback/me/logout），所以页面无法预先探测开关状态，
+SSO 关着时点击按钮会得到 404——这已在页面文案里提示。
+
+## 九、仍未做的
+
 - **job-agent（Tier 1）**：白名单已登记，未接。
+- **登录态展示**：atlas 与 commerce 能登进来，但页面还没有显示"当前是哪个 hub 用户"；loom 有 `/me` 可取，
+  页面同样未接线。
