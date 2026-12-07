@@ -140,3 +140,60 @@ console.log(db.prepare(\"select feature,model,input_tokens,output_tokens,cost_mi
   要恢复这一层，得在 usage 契约里加一个可选的 `scene` 字段——这是 hub 侧的契约变更，需要单独拍板。
 - **zeus 本轮没有造新流量。** 596 条是 2026-11-25 之前的历史，它的上报代码这轮没动过，
   所以判定为"通路在"，但严格说这不是本轮的运行时证据。
+
+## 七、后续：三家用 kit 的客户端也在静默（2026-12-07 晚）
+
+loom 修好之后追了一句"其余三家是不是也静默"，答案是：**两家是，一处是更深的坑。**
+
+### 7.1 谁静默
+
+| 产品 | 上报路径 | 观察者 | 结论 |
+|---|---|---|---|
+| zeus | 自己的 `hub-backend.ts` | `onUsageReportFailed` → `log.error` | 早已有，吵 |
+| auriga | 自己的 OpenAI driver + `reportUsageInBackground` | 本轮补 | 之前完全静默 |
+| commerce-os | `kit.chat(alias, messages)` | 本轮补 | 之前完全静默 |
+| commerce growth-os | `createReservedModelKit` | 本轮补 | 之前完全静默（且该入口尚未被调用） |
+
+kit 的 `postUsage` 里 `onError?.(...)` 是**可选**观察者：不配，失败就没有任何痕迹。
+这是设计（上报不许打断业务），代价是产品不配就等于把账本扔了。
+
+### 7.2 更深的坑：kit 把模型别名当成 feature
+
+`packages/model-kit/src/index.ts` 的 7 个上报点（chat / stream / embed / image /
+video / tts / asr）全都这么写：
+
+```ts
+this.reportUsage(alias, model, ...)   // 形参名是 feature
+```
+
+而 hub 的 `UsageReportSchema.feature` 是**封闭枚举**（`USAGE_FEATURES`，27 个标签）。
+于是任何 alias 不在枚举里的产品，上报必 400——**和 loom 那次是同一个根因，只是藏在 kit 里**。
+`test/driver.test.ts` 里甚至用 `feature: 'noul'`（zeus 的 alias，不在枚举中）当正常值，
+说明这个语义错位从来没被断言过。
+
+修法：每个上报点改传自己的模态标签（`chat`/`stream`/`embed`/`image`/`video`/`tts`/`asr`，
+全部在枚举内），并新增 `ModelKitOptions.feature` 让产品自报业务面。
+回归测试 `test/usage-feature.test.ts` 用 `noul` 这个 alias 走一遍 chat，断言
+`body.feature === 'chat'` —— 旧代码会失败。
+
+**这条修复要 `@bayjf/model-kit@0.5.1` 才落到产品。** 当前三家碰巧都安全
+（auriga 不走 `kit.chat`；commerce 的 alias 默认 `text`，在枚举内），属于埋雷未炸。
+
+### 7.3 运行时证据（auriga）
+
+- 基线：`prj_fda5c90c64823aca39c48ef4e6db16e7` 441 条，`max(ts)=15:05:43Z`
+- 用重建后的 CLI 真跑一次：`node dist/cli.js -p --model code "reply with the single word: pong"`
+- 结果：stdout `pong`，stderr **无 REJECTED**；库内 443 条，新增行 `feature=chat`、
+  `model=ark-code-latest`、`7414 in / 18 out`、`cost_micros=18805`、`ts=15:06:01Z`
+
+auriga 还有一个容易误判的点：**上游不返回 `usage` 时它一条都不报**（宁可不记，也不记成 0）。
+测试里 fake upstream 一开始没带 `usage`，上报次数就是 0，不是 bug。
+
+### 7.4 提交
+
+| 仓 | 提交 | 内容 |
+|---|---|---|
+| model-hub | `b835ecf` | kit 的 feature 语义修复 + `options.feature` + 回归测试 |
+| auriga | `66016c9` | hub adapter 补观察者（4xx 标 REJECTED）+ 端到端测试 |
+| commerce | `474360c` | 两个 kit 入口补观察者 + 可测的 4xx/5xx 分类 + 换掉从未被执行的旧测试 |
+
