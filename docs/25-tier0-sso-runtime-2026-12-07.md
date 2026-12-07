@@ -1,8 +1,10 @@
 # Tier 0 SSO 运行时验收（2026-12-07）
 
 代码写对不等于跑得通。这份文档记的是**容器重建之后、用真实 HTTP 走完三段跳转**的结果：
-四个产品（atlas / loom / commerce / job-agent）各自从自己的登录入口出发，经 hub 授权，
+五个产品（atlas / loom / commerce / job-agent / zeus）各自从自己的登录入口出发，经 hub 授权，
 回到自己的回调，最后拿到本地会话。
+
+前四家是容器里的服务，zeus 是宿主上直接起的 Node 进程，形态差异和它踩的坑单列在第十二节。
 
 ## 一、为什么要单独验一次
 
@@ -26,6 +28,9 @@
 | loom | `http://127.0.0.1:3032` | `/api/auth/model-hub/callback` | `http://model-hub:8791` | `http://127.0.0.1:8791` |
 | commerce ops-console | `http://127.0.0.1:3043` | `/auth/model-hub/callback` | `http://model-hub:8791` | `http://127.0.0.1:8791` |
 | job-agent（Tier 1） | `http://127.0.0.1:3000` | `/auth/model-hub/callback` | `http://model-hub:8791` | `http://127.0.0.1:8791` |
+| zeus | `http://127.0.0.1:8787` | `/auth/model-hub/callback` | `http://127.0.0.1:8791` | `http://127.0.0.1:8791` |
+
+zeus 跑在宿主上，内部地址与公开地址是同一个；其余四家在容器里，内部走 `tier0-net` 的服务名。
 
 hub 侧 `projects.allowed_redirect_uris` 三项均已按 `http://127.0.0.1:*/...` 通配放行，端口变化不需要改库。
 
@@ -49,6 +54,7 @@ hub 侧 `projects.allowed_redirect_uris` 三项均已按 `http://127.0.0.1:*/...
 | loom | 302 → `127.0.0.1:8791/auth/authorize?client_id=loom` | 302 → `127.0.0.1:3032/api/auth/model-hub/callback?code=…` | 302 → `/` | `loom_hub_session` |
 | commerce | 302 → `127.0.0.1:8791/auth/authorize?client_id=commerce` | 302 → `127.0.0.1:3043/auth/model-hub/callback?code=…` | 302 → `/app` | `ops_session` |
 | job-agent | 302 → `127.0.0.1:8791/auth/authorize?client_id=job-agent` | 302 → `127.0.0.1:3000/auth/model-hub/callback?code=…` | 302 → `/` | `jobagent_session` |
+| zeus | 302 → `127.0.0.1:8791/auth/authorize?client_id=zeus` | 302 → `127.0.0.1:8787/auth/model-hub/callback?code=…` | 302 → `/board` | `zeus_hub_session` |
 
 四家全部通过：authorize 跳到了宿主可达的 hub，回调落在自己的入口端口，会话 cookie 正常种下。
 job-agent 落地后 `GET /auth/me` 返回 `kind=user`、`platform=model-hub`、`login=michael@local.test`，
@@ -61,6 +67,7 @@ job-agent 落地后 `GET /auth/me` 返回 `kind=user`、`platform=model-hub`、`
 | atlas | `17f9111` | `docker-compose.local.yml` 同时钉住内部服务名与宿主回环两个地址 |
 | loom | `2a252dc` | backend 映射 `127.0.0.1:3032:8000`；`model_hub_sso/router.py` 补 `import base64` |
 | job-agent | `c7443b8` | `HubAuthProvider` 拆公开/内部两个 hub 地址；新增 `AUTH_COOKIE_SECURE` 让 http 下不发 `Secure`；compose 转 `MODEL_HUB_*`、`CRON_SECRET`、`TRUST_PROXY` |
+| zeus | `9ddc918` | 新增 `HubAuth`（签封会话 + state）；登录/回调/登出/`me` 四个端点；`/board` 支持会话模式；文档路由普查 213/6/207 |
 
 commerce 没有代码改动：`MODEL_HUB_BASE_URL=http://model-hub:8791` 落在 `ops-console/.env`（gitignored），
 容器经 `env_file` 读取。这一项若是团队共用，应移到 compose 的 `environment`，但那份文件当前有其他在途改动，未动。
@@ -156,3 +163,56 @@ job-agent 是同一份代码在容器里跑才暴露的，值得单独记：
 - **`job-agent/model-hub` 不是副本**：它是软链（`job-agent/model-hub -> ../model-hub`，2026-11-03 建立），
   指回同一份主仓，`.git` 和主仓是同一个。不存在"两份要同步"的问题，也不需要清理。
   job-agent 的 Dockerfile 目前也不需要它（依赖走 `vendor/` 里的 tarball）。
+
+## 十二、zeus：bearer 与浏览器会话并存
+
+zeus 是唯一一个**既有机器调用面、又有人的操作面**的产品，所以它没有把 bearer 换成 SSO，而是让两条并存：
+
+| 调用方 | 凭据 | 说明 |
+|---|---|---|
+| CLI / CI / 脚本 | `Authorization: Bearer <ZEUS_INTERNAL_TOKEN>` | 原样保留，不动 |
+| 浏览器（`/board`） | `zeus_hub_session` cookie | 新增 |
+
+会话是**无状态签封**的（`payload.signature`，HMAC-SHA256），没有会话表，也就不存在"会话清理"问题。
+密钥优先取 `ZEUS_HUB_SESSION_SECRET`，未设置时从 `ZEUS_INTERNAL_TOKEN` 派生——这样轮换 operator token
+会顺带签出所有浏览器会话，与轮换意图一致。
+
+两个鉴权门（`requireBearer` 只认 operator、`requireServiceScope` 认 operator 或 service identity）都先过
+会话门，所以持会话等价于 operator 本人，不绑定单个 scope。
+
+**写请求必须带 CSRF**。cookie 会被跨站表单自动携带，bearer 头不会，因此不安全的动词（非 GET/HEAD/OPTIONS）
+要求额外的 `x-zeus-csrf`，并与会话里封存的 `csrf` 常时相等。实测：
+
+```
+POST /api/executors  无 csrf          → 403
+POST /api/executors  x-zeus-csrf 错值 → 403
+POST /api/executors  x-zeus-csrf 正确 → 400（进入业务校验）
+```
+
+`return_to` 封在 state cookie 里而不是 query 里，避免开放重定向；只接受同源绝对路径。
+
+### 踩的坑：`localhost` 不等于 `127.0.0.1`
+
+首次联调回调报 `502 hub_exchange_failed: hub token endpoint returned 404`。排查过程：
+
+```bash
+curl -X POST http://127.0.0.1:8791/pub/v1/auth/token   # 400 invalid_grant  ← 端点存在
+curl -X POST http://localhost:8791/pub/v1/auth/token   # 404 Not Found      ← 换码就是打到这
+```
+
+hub 只绑 `127.0.0.1`，`localhost` 在本机先解析到 `::1`，落到别的东西上。zeus 的 `.env` 里
+`MODEL_HUB_URL` 原本写的是 `http://localhost:8791`，改成 `127.0.0.1` 后三段立即走通。
+**结论：Tier 0 的 hub 地址一律写 `127.0.0.1`，不要写 `localhost`。**
+
+### 运行时实测
+
+```
+GET  /auth/model-hub/login?return_to=/board  → 302 hub authorize（client_id=zeus）
+GET  hub authorize（带 mh_session）           → 302 /auth/model-hub/callback?code=…&state=…
+GET  callback（带 state cookie）              → 302 /board，Set-Cookie zeus_hub_session
+GET  /api/auth/me                             → {"user":{…michael@local.test},"csrf":"…","kind":"session"}
+GET  /api/state（仅 cookie）                   → 200，返回运行时状态
+```
+
+`/board` 在配了 hub auth 时注入 `window.__ZEUS_HUB_AUTH__=true`，页面隐藏"设置令牌"输入框，
+401 时直接跳登录。
