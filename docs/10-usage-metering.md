@@ -206,7 +206,7 @@ trace t1
 | 字段 | 说明 |
 |---|---|
 | `project` | 项目 slug；hub 以 token 为准，body 仅作契约兼容 |
-| `feature` | 调用面标签；建议 `<surface>.<operation>` |
+| `feature` | 调用面标签，必须在 `USAGE_FEATURES` 白名单内（见 `apps/hub/src/reporting-schemas.ts` 与 `contracts/schemas/usage-request.json`）；建议 `<surface>.<operation>`，别名（如 `noul`）不是 feature，临时验证值（`pricing-verify` 等）不在白名单，会返回 400 |
 | `billing_source` | `builtin`（hub 分配、owner 付费）或 `org_own`（org 自持 key，只计量不计费）。`byok` 是**产品侧**概念：key 留在产品侧、不上报 hub 的调用不产生事件 |
 | `provider` | 厂商标识（slug），由 `/pub/v1/models` 投影下发；兜底顺序为投影 `provider` → `adapter.dialect` → `model`。v1 之前没有投影字段，回退到 model 名导致 `provider == model` 的历史脏行 |
 | `model` | 实际执行的模型名 |
@@ -403,7 +403,7 @@ reporter.report({
 
 ### Phase 2：model-kit 字段补齐
 
-- 支持调用方传入 `feature`（默认仍用 alias，保持兼容）。
+- Hub 已启用 `feature` 白名单；未传 feature 的 kit 调用仍会以 alias 上报，alias 不在白名单时会 400。kit 的 `feature` 参数（调用方显式传 surface）仍是 Phase 2 待补项，随 0.6.0 发布。
 - 上报 `cache_read_tokens`、`reasoning_tokens`、非 token 模态 `quantity`。
 - 流式失败/中断也上报；不要固定 200。
 - 解析 `prompt_tokens_details.cached_tokens`、`completion_tokens_details.reasoning_tokens`。

@@ -24,6 +24,7 @@
 | MH-12 | usage 读面与供应商归因 | done | p2 | self | 投影补 `provider` slug（`PROJECTION_SCHEMA_VERSION` 触发 revision bump）+ `by_feature` 聚合 + `flushUsageReports()`；真实链路实测 `provider=ark-plan`（此前回退成 model 名，历史 642 行脏数据按文档不回填）；kit 新增 3 个导出符号，版本仍 0.4.0 | `apps/hub/src/projection.ts` + `apps/hub/test/costs.test.ts` | 2026-12-06 |
 | MH-13 | model-kit 发布 npm 包 | done | p1 | self | `@bayjf/model-kit@0.5.0` 已发布到 npm（scope 由 `@model-hub` 改为 `@bayjf`：npm 上 `model-hub` 名字属他人）；仓库内 import / workspace / 文档同步改名；`RELEASING.md` 记录认证坑（`NPM_CONFIG_USERCONFIG` 指向沙箱 npmrc，`npm whoami` 报 E401 但 token 有效，发布须显式传 `--//registry.npmjs.org/:_authToken`）；token 为 bypass-2FA granular（2027-01 起被 npm 撤销，届时改 OTP 或 Trusted Publishing） | `packages/model-kit/package.json` + `RELEASING.md` | 2026-12-07 |
 | MH-14 | usage 完整性 G1–G4 | done | p2 | self | G1 失败上报（4xx/5xx 原码、auriga 超时 499、传输层 0；请求未发出不记）、G2 `cached_tokens`、G3 `reasoning_tokens`、G4 `AURIGA_USAGE_FEATURE` 可配；auriga commit `808f764`，model-hub `ea7967a`；实跑 rowid 713–716；报告称 auriga 714/80，本次复跑 usage/kit-adapter 31 项全过 | `docs/24-usage-integrity-2026-12-07.md` §九 + auriga `docs/2026-12-07-usage-integrity.md` | 2026-12-07 |
+| MH-15 | feature 白名单 + protocol 拦截 | done | p2 | self | `feature` 改为 `USAGE_FEATURES` 白名单（含当前 surfaces，排除 `pricing-verify` / `m3a*` / `e2e-business-simulation` 等临时值），contract 与 fixture 同步；provider 写入只接受 `openai-compatible`，`anthropic` / `gemini` 返回 400；全量 57 文件 / 538 项 + typecheck/build 全绿；未 push | `apps/hub/src/reporting-schemas.ts` + `apps/hub/src/validation.ts` + `contracts/schemas/usage-request.json` | 2026-12-07 |
 <!-- /tier0:todos -->
 
 > 2026-12-03 blocker 分层：`MH-02` = `prod`（Agnes 视频真实生成复测，挡对外/上生产；本地核心模型网关不依赖）。`MH-03` 为 planned 后置。跨 Tier 汇总见 `bayjf/docs/TIER-BLOCKERS.md`。
@@ -123,6 +124,12 @@ Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用�
 - 证据：auriga `808f764`（12 文件，+372/−47）；model-hub `ea7967a`（报告 §九）。报告称 auriga tsc 0 / 714 passed（80 files）；本次只复跑 `usage` + `kit-adapter` 31 项，全过。
 - **口径更正**：`/costs` 无窗口累计为 711 次调用（input 543,528 / output 332,682 / cache 29,611 / reasoning 1,068 / 1,923,914 micros）；2026-12-06 UTC 单日窗口为 57 次。此前汇报里的“当日 710 次”是累计口径，不是单日。
 - **工作区状态**：auriga 另有未提交的 hooks 改动（`src/cli.ts`、`src/host/{runtime,acp/server}.ts`、`src/loop/loop.ts`、`src/tools/executor.ts`、`src/host/hooks/`、`tests/hooks.test.ts`），不属于 `808f764`；未动。
+
+## 2026-12-07 feature 白名单与 protocol 拦截
+
+- `UsageReportSchema.feature` 从 `min(1).max(64)` 改为 `z.enum(USAGE_FEATURES)`；白名单覆盖当前 surfaces（`chat`、`embed`、`textgen`、`vision`、`decision:choice`、`cli.chat` 等），排除 `pricing-verify` / `m3a1-proof` / `m3a2-proof` / `e2e-business-simulation` 等临时值。`contracts/schemas/usage-request.json` 与 fixture 同步。
+- Provider 写入只接受 `openai-compatible`；`anthropic` / `gemini` 仍在 `PROTOCOLS` 词汇表里，但会在 `validateProviderCreate/Update` 直接 400，避免“配置成功、调用全挂”。
+- 验证：`typecheck` + 57 文件 / 538 项 + `build` 全绿；contract fixture 已改为 `cli.chat`。**未 push**。
 
 ## 2026-12-06 管理面删除能力（P1）
 
