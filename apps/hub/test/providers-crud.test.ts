@@ -164,6 +164,20 @@ describe('providers CRUD', () => {
       }));
     expect(badProtocol.status).toBe(400);
 
+    for (const protocol of ['anthropic', 'gemini']) {
+      const unsupported = await app.request('/api/admin/providers',
+        jsonRequest(cookie, {
+          method: 'POST',
+          body: JSON.stringify({ ...validProvider, protocol }),
+        }));
+      expect(unsupported.status).toBe(400);
+      const body = (await unsupported.json()) as {
+        error: { field: string; message: string };
+      };
+      expect(body.error.field).toBe('protocol');
+      expect(body.error.message).toContain('no driver');
+    }
+
     const badUrl = await app.request('/api/admin/providers',
       jsonRequest(cookie, {
         method: 'POST',

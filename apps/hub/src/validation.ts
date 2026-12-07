@@ -93,6 +93,15 @@ function validateProviderFields(
         `protocol must be one of ${PROTOCOLS.join(', ')}`,
       );
     }
+    // Anthropic and Gemini remain in the wire vocabulary for future adapters,
+    // but this build's driver is OpenAI-compatible only. Rejecting the config
+    // here is better than accepting it and failing every call later.
+    if (protocol !== 'openai-compatible') {
+      throw new ValidationError(
+        'protocol',
+        `${protocol} has no driver in this build; use openai-compatible`,
+      );
+    }
     out.protocol = protocol;
   }
   if (!partial || body.base_url !== undefined) {
