@@ -146,9 +146,13 @@ job-agent 是同一份代码在容器里跑才暴露的，值得单独记：
 
 ## 十一、仍未做的
 
-- **job-agent 的 report 前端（Astro，4321）**：还没有 hub 登录入口，只有 API 侧打通；
-  `report` 容器 7 天前 `Exited (137)`，未重建。
+- **job-agent 的 report 前端（Astro，4321）**：已完成。三个登录墙（`/my`、`/admin`、`/recruit`）
+  原来写死 `/auth/github/login`，而 GitHub 未配置、点了等于 501。现在按 `LOGIN_PROVIDER`
+  选路，默认 `model-hub`；实测 `/zh-CN/my` 带会话渲染正文、不带会话渲染登录墙。
+  同批还修了 `REPORT_PORT`：`astro.config.mjs` 在构建期读它，compose 只给了运行时环境变量，
+  于是容器监听 3072 而映射发布 4321，请求一律被 reset。
 - **`model-hub-client@0.3.0` 的 PyPI 发布**：wheel 已在 `clients/python/dist/` 构建好，本机无凭证。
   loom 的 Dockerfile 目前靠本地 wheel 绕过 git 依赖。
-- **job-agent 目录下的 `model-hub/` 副本**：那是带 `.git` 的独立仓库拷贝，未被外层 git 跟踪，
-  用途待确认（疑似本地参考）。
+- **`job-agent/model-hub` 不是副本**：它是软链（`job-agent/model-hub -> ../model-hub`，2026-11-03 建立），
+  指回同一份主仓，`.git` 和主仓是同一个。不存在"两份要同步"的问题，也不需要清理。
+  job-agent 的 Dockerfile 目前也不需要它（依赖走 `vendor/` 里的 tarball）。
