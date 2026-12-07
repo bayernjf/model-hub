@@ -1,8 +1,8 @@
 # Tier 0 SSO 运行时验收（2026-12-07）
 
 代码写对不等于跑得通。这份文档记的是**容器重建之后、用真实 HTTP 走完三段跳转**的结果：
-三个产品（atlas / loom / commerce）各自从自己的登录入口出发，经hub 授权，回到自己的回调，
-最后拿到本地会话。
+四个产品（atlas / loom / commerce / job-agent）各自从自己的登录入口出发，经 hub 授权，
+回到自己的回调，最后拿到本地会话。
 
 ## 一、为什么要单独验一次
 
@@ -25,6 +25,7 @@
 | atlas | `http://127.0.0.1:3022` | `/api/auth/model-hub/callback` | `http://model-hub:8791` | `http://127.0.0.1:8791` |
 | loom | `http://127.0.0.1:3032` | `/api/auth/model-hub/callback` | `http://model-hub:8791` | `http://127.0.0.1:8791` |
 | commerce ops-console | `http://127.0.0.1:3043` | `/auth/model-hub/callback` | `http://model-hub:8791` | `http://127.0.0.1:8791` |
+| job-agent（Tier 1） | `http://127.0.0.1:3000` | `/auth/model-hub/callback` | `http://model-hub:8791` | `http://127.0.0.1:8791` |
 
 hub 侧 `projects.allowed_redirect_uris` 三项均已按 `http://127.0.0.1:*/...` 通配放行，端口变化不需要改库。
 
@@ -47,8 +48,11 @@ hub 侧 `projects.allowed_redirect_uris` 三项均已按 `http://127.0.0.1:*/...
 | atlas | 302 → `127.0.0.1:8791/auth/authorize?client_id=atlas` | 302 → `127.0.0.1:3022/api/auth/model-hub/callback?code=…` | 302 → `/` | `atlas_session` |
 | loom | 302 → `127.0.0.1:8791/auth/authorize?client_id=loom` | 302 → `127.0.0.1:3032/api/auth/model-hub/callback?code=…` | 302 → `/` | `loom_hub_session` |
 | commerce | 302 → `127.0.0.1:8791/auth/authorize?client_id=commerce` | 302 → `127.0.0.1:3043/auth/model-hub/callback?code=…` | 302 → `/app` | `ops_session` |
+| job-agent | 302 → `127.0.0.1:8791/auth/authorize?client_id=job-agent` | 302 → `127.0.0.1:3000/auth/model-hub/callback?code=…` | 302 → `/` | `jobagent_session` |
 
-三家全部通过：authorize 跳到了宿主可达的 hub，回调落在自己的入口端口，会话 cookie 正常种下。
+四家全部通过：authorize 跳到了宿主可达的 hub，回调落在自己的入口端口，会话 cookie 正常种下。
+job-agent 落地后 `GET /auth/me` 返回 `kind=user`、`platform=model-hub`、`login=michael@local.test`，
+会话 30 天有效。
 
 ## 五、改动与提交
 
@@ -56,6 +60,7 @@ hub 侧 `projects.allowed_redirect_uris` 三项均已按 `http://127.0.0.1:*/...
 |---|---|---|
 | atlas | `17f9111` | `docker-compose.local.yml` 同时钉住内部服务名与宿主回环两个地址 |
 | loom | `2a252dc` | backend 映射 `127.0.0.1:3032:8000`；`model_hub_sso/router.py` 补 `import base64` |
+| job-agent | `c7443b8` | `HubAuthProvider` 拆公开/内部两个 hub 地址；新增 `AUTH_COOKIE_SECURE` 让 http 下不发 `Secure`；compose 转 `MODEL_HUB_*`、`CRON_SECRET`、`TRUST_PROXY` |
 
 commerce 没有代码改动：`MODEL_HUB_BASE_URL=http://model-hub:8791` 落在 `ops-console/.env`（gitignored），
 容器经 `env_file` 读取。这一项若是团队共用，应移到 compose 的 `environment`，但那份文件当前有其他在途改动，未动。
@@ -67,6 +72,7 @@ commerce 没有代码改动：`MODEL_HUB_BASE_URL=http://model-hub:8791` 落在 
 cd atlas      && docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build atlas
 cd loom/infra && docker compose up -d --build backend     # 首次构建要 git-clone 客户端，见第七节
 cd commerce/ops-console && docker compose up -d --build ops-console
+cd job-agent   && docker compose up -d --build api        # 需要 CRON_SECRET / TRUST_PROXY，见第十节
 
 # 2. 走三段跳转（脚本见验收时使用的临时命令；关键是第 1 步要存 cookie、第 3 步要带上）
 ```
@@ -123,6 +129,26 @@ loom 的实现刻意做成"装饰性"：后端返回非 200、网络不可达或
 
 验证：`/zh-CN/workbench` 带会话渲染出 `michael@local.test`，不带会话为 0 处，两者都 200。
 
-## 十、仍未做的
+## 十、job-agent 的两个容器特有坑
 
-- **job-agent（Tier 1）**：白名单已登记，未接。
+job-agent 是同一份代码在容器里跑才暴露的，值得单独记：
+
+- **authorize 地址不能用服务名**。`MODEL_HUB_URL=http://model-hub:8791` 是给服务端换码用的，
+  浏览器解析不了 `model-hub`。首次跳转的 `Location` 指向它，点登录会直接打不开。
+  修法是给 provider 加一个只用于 authorize 的公开地址（`MODEL_HUB_PUBLIC_URL`），换码仍走内部名。
+- **镜像里 `NODE_ENV=production`，但本地走 http**。会话与临时 Cookie 的 `Secure` 原来是
+  `secure: cfg.isProduction`，浏览器收到 `Secure` 的 http cookie 会直接丢弃 —— 现象是登录
+  "跳一圈回来还是未登录"，state 校验报 `invalid SSO state`。新增 `AUTH_COOKIE_SECURE`
+  显式覆盖，默认仍跟随 `NODE_ENV`，不影响生产 HTTPS。
+
+另外两处是启动闸：镜像里 `NODE_ENV=production` 时，缺 `CRON_SECRET` 或没显式声明
+`TRUST_PROXY` 会直接拒绝启动（容器 `Exited (1)`）。compose 现在把两个都转发出来。
+
+## 十一、仍未做的
+
+- **job-agent 的 report 前端（Astro，4321）**：还没有 hub 登录入口，只有 API 侧打通；
+  `report` 容器 7 天前 `Exited (137)`，未重建。
+- **`model-hub-client@0.3.0` 的 PyPI 发布**：wheel 已在 `clients/python/dist/` 构建好，本机无凭证。
+  loom 的 Dockerfile 目前靠本地 wheel 绕过 git 依赖。
+- **job-agent 目录下的 `model-hub/` 副本**：那是带 `.git` 的独立仓库拷贝，未被外层 git 跟踪，
+  用途待确认（疑似本地参考）。
