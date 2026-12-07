@@ -1,6 +1,6 @@
 {
   "project": "zeus",
-  "feature": "noul",
+  "feature": "cli.chat",
   "billing_source": "builtin",
   "billing_type": "subscription",
   "provider": "ark-plan",

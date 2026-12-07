@@ -82,7 +82,7 @@ async function setup(opts?: { dailyBudgetMicros?: number }) {
 
 const baseUsage = {
   project: 'zeus',
-  feature: 'noul',
+  feature: 'chat',
   billing_type: 'payg',
   provider: 'ark',
   model: 'doubao-seed-1-6-250615',
