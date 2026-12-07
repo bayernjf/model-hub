@@ -197,3 +197,28 @@ auriga 还有一个容易误判的点：**上游不返回 `usage` 时它一条�
 | auriga | `66016c9` | hub adapter 补观察者（4xx 标 REJECTED）+ 端到端测试 |
 | commerce | `474360c` | 两个 kit 入口补观察者 + 可测的 4xx/5xx 分类 + 换掉从未被执行的旧测试 |
 
+### 7.5 0.5.1 已发布，四家已升（同日 23:20）
+
+- npm：`@bayjf/model-kit@0.5.1`，`dist-tags.latest = 0.5.1`，
+  tarball 内 `dist/index.js` 可见 7 个 `usageFeature('…')` 调用。
+  复核方式：`curl -s https://registry.npmjs.org/@bayjf%2fmodel-kit/0.5.1`。
+- 仓库：model-hub `0586626`（bump），auriga `8a93524`、zeus `b3491f2`、
+  commerce `de467f4`、agent-world `acbb08c8`（各自的 lock 更新）。
+- 消费面：四个 JS 产品全部 `<0.5.1>`；loom 走 Python client，不在此列；
+  atlas / job-agent 无 kit 依赖。
+
+一个发布期的坑记一下：本机 `npm config get registry` 是 npmmirror，
+`npm view` 会因为镜像缓存滞后报 404，看起来像发布失败；实际第一次 `publish`
+就成功了，第二次因此报 `E409 Cannot publish over previously staged version`。
+判定是否真的上架，只认 `curl registry.npmjs.org/<pkg>/<version>`，别用 `npm view`。
+
+### 7.6 一个与本轮无关但会误判的本地失败
+
+`agent-world` 的 `src/api.model-catalog.test.ts` 有 4 条会红，原因是仓库根有
+`.env`，里面写着真实的 `MODEL_HUB_URL` / `MODEL_HUB_TOKEN`，于是
+`isHubConfigured()` 为真，`PUT /api/admin/model-catalog` 按设计返回
+**410 `catalog_synced_from_hub`**（hub 激活时内置目录只读）。
+
+验证：`MODEL_HUB_DISABLED=1 pnpm --filter @agent-world/server exec vitest run src/api.model-catalog.test.ts`
+→ 11 passed。CI 没有 `.env`，所以是**本地专有的红**，不是回归。
+
