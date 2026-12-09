@@ -93,21 +93,44 @@ export function projectRoutes(
     }
   });
 
+  // Purge the append-only usage history for a project. Project deletion refuses
+  // while any usage rows remain, so the owner decides explicitly to discard
+  // them instead of leaving orphan rows behind.
+  routes.delete('/:id/usage', requireOwner(), (c) => {
+    const id = c.req.param('id');
+    if (!repo.get(id)) return c.json({ error: { code: 'not_found' } }, 404);
+    const deleted = repo.deleteUsage(id);
+    writeAudit(db, {
+      actor: c.get('session')?.username ?? 'unknown',
+      action: 'project.purge_usage',
+      targetType: 'project',
+      targetId: id,
+      result: 'success',
+      ip: clientIp(c),
+      detail: JSON.stringify({ usage_events: deleted }),
+    });
+    return c.json({ ok: true, deleted });
+  });
+
   routes.delete('/:id', requireOwner(), (c) => {
     const id = c.req.param('id');
     if (!repo.get(id)) return c.json({ error: { code: 'not_found' } }, 404);
-    // tokens / assignments / billing_periods have no ON DELETE clause.
-    // Name every remaining dependency instead of returning a raw 500.
+    // Name every remaining dependency instead of returning a raw 500; usage is
+    // counted too because deleting the project must not orphan the ledger.
     const deps = repo.dependentCounts(id);
     const remaining = Object.entries(deps)
       .filter(([, n]) => n > 0)
       .map(([kind, n]) => `${n} ${kind.replace('_', ' ')}`);
     if (remaining.length > 0) {
+      const usageHint =
+        deps.usage_events > 0
+          ? `; purge usage first: DELETE /api/admin/projects/${id}/usage`
+          : '';
       return c.json(
         {
           error: {
             code: 'conflict',
-            message: `project still has ${remaining.join(', ')}; remove them before deleting the project`,
+            message: `project still has ${remaining.join(', ')}; remove them before deleting the project${usageHint}`,
           },
         },
         409,
@@ -143,6 +166,27 @@ export function projectRoutes(
       { token: result.token, token_view: result.view },
       201,
     );
+  });
+
+  // Delete a token outright. Disabling is reversible; this is the cleanup
+  // operation for tokens that should never authenticate again.
+  routes.delete('/tokens/:tokenId', requireOwner(), (c) => {
+    const id = c.req.param('tokenId');
+    const removed = repo.deleteToken(id);
+    if (!removed) return c.json({ error: { code: 'not_found' } }, 404);
+    writeAudit(db, {
+      actor: c.get('session')?.username ?? 'unknown',
+      action: 'project.delete_token',
+      targetType: 'token',
+      targetId: id,
+      result: 'success',
+      ip: clientIp(c),
+      detail: JSON.stringify({
+        project_id: removed.projectId,
+        token_hint: removed.view.token_hint,
+      }),
+    });
+    return c.json({ ok: true, token_view: removed.view });
   });
 
   // Enable or disable a token (revocation).

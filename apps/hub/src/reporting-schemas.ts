@@ -6,13 +6,49 @@ const assignmentId = z
   .regex(/^asn_[a-zA-Z0-9_]+$/)
   .nullable();
 
+// A feature is a low-cardinality surface label, not free text and not an
+// alias. The cost board groups by it, so unknown labels are rejected rather
+// than silently fragmenting the chart. Add a label here (and in the usage
+// contract) when a product genuinely needs a new surface; throwaway probe
+// names such as `pricing-verify` or `m3a1-proof` are intentionally absent.
+export const USAGE_FEATURES = [
+  'chat',
+  'stream',
+  'embed',
+  'image',
+  'video',
+  'tts',
+  'asr',
+  'text',
+  'textgen',
+  'vision',
+  'vassal-chat',
+  'executor-chat',
+  'rerank',
+  'rerank-fast',
+  'ai_decision',
+  'judge',
+  'decision:choice',
+  'decision:score',
+  'resume_polish',
+  'cover_letter',
+  'jd_extraction',
+  'dream',
+  'eval',
+  'analysis',
+  'cli.chat',
+  'acp.prompt',
+  'eval.judge',
+  'api.rewrite',
+] as const;
+
 // Mirrors contracts/schemas/usage-request.json. The `project` field is
 // required by the contract but the authenticated token is authoritative.
 export const UsageReportSchema = z
   .object({
     project: z.string().min(1),
-    feature: z.string().min(1),
-    billing_source: z.enum(['builtin', 'byok']),
+    feature: z.enum(USAGE_FEATURES),
+    billing_source: z.enum(['builtin', 'org_own']),
     billing_type: z.enum(['payg', 'subscription']).optional(),
     provider: z.string().min(1),
     model: z.string().min(1),

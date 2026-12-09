@@ -56,6 +56,9 @@ model-hub 是**模型控制面**，不是推理网关：
 ### 3.1 新增/编辑 Provider
 
 - 选择预置厂商或手填 `base_url`、`protocol`、`billing_type`。
+- **目前只接受 `openai-compatible`**：`anthropic` / `gemini` 仍在词汇表里，但本版 driver
+  是 OpenAI 形状；写入时会直接 400（`protocol has no driver in this build`），
+  避免“配置成功、调用全挂”。
 - `billing_type=subscription` 表示套餐制，`payg` 表示按量；它影响成本页的
   解释口径，不改变请求路径。
 - 先做连接测试，再启用；`enabled=0` 时该 provider 下所有模型都不会投影。

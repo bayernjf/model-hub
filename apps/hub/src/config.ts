@@ -60,6 +60,11 @@ export interface HubConfig {
   /** Symmetric HS256 key used to sign service-identity JWTs. Unset means
    * service-credential issuance and pull endpoints return 503. */
   serviceIdentitySigningKey?: string;
+  /** Symmetric HS256 key used to sign *user* access tokens. Deliberately a
+   * different variable from SERVICE_IDENTITY_SIGNING_KEY: a person and a
+   * service have different trust levels, so a leaked user key must not be able
+   * to mint a service credential. Unset means the auth endpoints return 503. */
+  userIdentitySigningKey?: string;
 }
 
 const DEFAULT_PORT = 8791;
@@ -157,6 +162,12 @@ export function loadConfig(
       'SERVICE_IDENTITY_SIGNING_KEY must be >= 32 chars (use a long random value)',
     );
   }
+  const userIdentitySigningKey = env.USER_IDENTITY_SIGNING_KEY?.trim();
+  if (userIdentitySigningKey && userIdentitySigningKey.length < 32) {
+    throw new ConfigError(
+      'USER_IDENTITY_SIGNING_KEY must be >= 32 chars (use a long random value)',
+    );
+  }
 
   return {
     masterKey,
@@ -191,5 +202,6 @@ export function loadConfig(
       ? { budgetWebhookSecret: env.HUB_BUDGET_WEBHOOK_SECRET }
       : {}),
     ...(serviceIdentitySigningKey ? { serviceIdentitySigningKey } : {}),
+    ...(userIdentitySigningKey ? { userIdentitySigningKey } : {}),
   };
 }

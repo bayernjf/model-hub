@@ -10,6 +10,7 @@ export function toResolved(
 ): ResolvedModel {
   return {
     assignmentId: m.assignment_id,
+    provider: m.provider,
     alias: m.alias,
     role: m.role,
     modalities: m.modalities,

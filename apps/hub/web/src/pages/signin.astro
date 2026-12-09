@@ -1,0 +1,109 @@
+---
+import '../styles/tokens.css';
+import { APP_TITLE } from '../consts';
+---
+
+<!--
+  End-user sign-in page for the identity provider (docs/20-unified-identity.md).
+
+  This is NOT the admin console login (`/login`): that one authenticates a
+  single operator into the management UI. This page authenticates an ordinary
+  product user so the browser carries a central session, which is what
+  `/auth/authorize` needs before it can hand a code back to a product.
+
+  It exists because a product cannot bootstrap SSO on its own: a CLI or a
+  product without its own login form has nowhere to establish the central
+  session. `/auth/authorize` redirects here when it finds no session and the
+  caller is a browser.
+
+  The page is deliberately plain: no product branding, no consent step. Which
+  products an org may use is decided by pre-authorisation on the org page, so
+  the only decision left for the user is "who am I".
+-->
+
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>登录 · {APP_TITLE}</title>
+  </head>
+  <body>
+    <div class="login-wrap">
+      <form class="panel login-card" id="signin-form">
+        <div class="brand"><span class="brand-mark">◆</span> model-hub</div>
+        <h1>登录你的账户</h1>
+        <label class="field">
+          <span>邮箱</span>
+          <input name="email" type="email" autocomplete="username" required />
+        </label>
+        <label class="field">
+          <span>密码</span>
+          <input name="password" type="password" autocomplete="current-password" required />
+        </label>
+        <div class="error" id="signin-error" role="alert" hidden></div>
+        <button class="btn btn--primary" type="submit">登录</button>
+        <p class="hint">登录后会自动回到你刚才要访问的产品。</p>
+      </form>
+    </div>
+    <script>
+      import { safeNextOr } from '../lib/safe-next';
+
+      // Only an authorize URL is a legitimate destination; anything else falls
+      // back to the console root rather than becoming an open redirect.
+      const raw = new URLSearchParams(window.location.search).get('return_to');
+      const next = safeNextOr(raw, '/');
+      const target = next.startsWith('/auth/authorize') ? next : '/';
+
+      const form = document.getElementById('signin-form') as HTMLFormElement;
+      const errorEl = document.getElementById('signin-error') as HTMLDivElement;
+
+      const MESSAGES: Record<string, string> = {
+        invalid_credentials: '邮箱或密码不正确',
+        account_disabled: '账户已被停用，请联系管理员',
+        no_active_org: '该账户没有可用的组织',
+        rate_limited: '尝试次数过多，请稍后再试',
+      };
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const data = new FormData(form);
+        errorEl.hidden = true;
+        const res = await fetch('/pub/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: String(data.get('email') ?? ''),
+            password: String(data.get('password') ?? ''),
+          }),
+        });
+        if (res.ok) {
+          // The response set the central session cookie; navigating to the
+          // authorize URL now completes the product redirect.
+          window.location.href = target;
+          return;
+        }
+        let code = '';
+        try {
+          const body = (await res.json()) as { error?: { code?: string } };
+          code = body.error?.code ?? '';
+        } catch {
+          // Non-JSON error body; fall through to the generic message.
+        }
+        errorEl.textContent = MESSAGES[code] ?? '登录失败，请稍后再试';
+        errorEl.hidden = false;
+      });
+    </script>
+    <style>
+      .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 16px;
+        background: radial-gradient(circle at 50% 20%, var(--steel-800), var(--steel-950) 70%); }
+      .login-card { width: min(360px, 100%); display: flex; flex-direction: column; gap: 12px; }
+      .brand { font-family: var(--mono); font-weight: 700; color: var(--data); }
+      .brand-mark { color: var(--power); }
+      .login-card h1 { font-size: 15px; margin: 0 0 8px; color: var(--ink-dim); font-weight: 500; }
+      .field { display: flex; flex-direction: column; gap: 6px; }
+      .field span { color: var(--ink-faint); font-size: 12px; }
+      .error { color: var(--alert); font-size: 13px; }
+      .hint { color: var(--ink-faint); font-size: 12px; margin: 4px 0 0; }
+    </style>
+  </body>
+</html>

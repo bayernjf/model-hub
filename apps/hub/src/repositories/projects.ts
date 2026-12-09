@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { parseRedirectUriList } from '../auth/redirect-uri.js';
 import { maskSecret } from '../crypto/mask.js';
 import { newId, nowIso } from '../ids.js';
 
@@ -8,6 +9,9 @@ interface ProjectRow {
   slug: string;
   display_name: string;
   enabled: number;
+  org_id: string | null;
+  /** Raw JSON array string as stored in SQLite; parsed by parseRedirectUriList. */
+  allowed_redirect_uris: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -27,6 +31,14 @@ export interface ProjectView {
   slug: string;
   display_name: string;
   enabled: boolean;
+  /**
+   * Owning organization (migration 022). Every project created today has one;
+   * NULL only for a row that predates the column and missed the 023 backfill.
+   * Usage writes copy it so a report is attributable to an org without a join.
+   */
+  org_id: string | null;
+  /** SSO 回调白名单；null/空表示该产品还不能走授权码流程。 */
+  allowed_redirect_uris: string[];
   created_at: string;
   updated_at: string;
 }
@@ -52,6 +64,8 @@ export interface ProjectCreate {
 export interface ProjectUpdate {
   display_name?: string;
   enabled?: boolean;
+  /** SSO 回调白名单；写库前已由 validateRedirectUriPattern 逐个校验。 */
+  allowed_redirect_uris?: string[];
 }
 
 export class SlugConflictError extends Error {
@@ -77,6 +91,8 @@ function toProjectView(row: ProjectRow): ProjectView {
     slug: row.slug,
     display_name: row.display_name,
     enabled: row.enabled === 1,
+    org_id: row.org_id ?? null,
+    allowed_redirect_uris: parseRedirectUriList(row.allowed_redirect_uris),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -135,6 +151,27 @@ export class ProjectRepository {
     return this.get(row.id);
   }
 
+  // Stage 1 keeps one organization. A project must carry an org from birth:
+  // usage attribution and product access both key off projects.org_id, so a
+  // NULL here would silently detach a new project from its tenant.
+  private defaultOrgId(): string {
+    const preferred = this.db
+      .prepare(
+        `SELECT id FROM organizations
+          WHERE slug = 'default'
+          ORDER BY created_at, id
+          LIMIT 1`,
+      )
+      .get() as { id: string } | undefined;
+    const first =
+      preferred ??
+      (this.db
+        .prepare('SELECT id FROM organizations ORDER BY created_at, id LIMIT 1')
+        .get() as { id: string } | undefined);
+    if (!first) throw new Error('no organization exists; run migrations');
+    return first.id;
+  }
+
   create(input: ProjectCreate): ProjectDetail {
     if (this.projectRowBySlug(input.slug)) {
       throw new SlugConflictError(input.slug);
@@ -144,14 +181,16 @@ export class ProjectRepository {
     const id = newId('prj');
     this.db
       .prepare(
-        `INSERT INTO projects (id, slug, display_name, enabled, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO projects
+           (id, slug, display_name, enabled, org_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
         input.slug,
         input.display_name,
         input.enabled === false ? 0 : 1,
+        this.defaultOrgId(),
         now,
         now,
       );
@@ -173,6 +212,10 @@ export class ProjectRepository {
     if (patch.display_name !== undefined)
       assign('display_name', patch.display_name);
     if (patch.enabled !== undefined) assign('enabled', patch.enabled ? 1 : 0);
+    if (patch.allowed_redirect_uris !== undefined) {
+      // Stored as the same JSON array string the identity repository reads.
+      assign('allowed_redirect_uris', JSON.stringify(patch.allowed_redirect_uris));
+    }
 
     if (sets.length > 0) {
       sets.push('updated_at = ?');
@@ -187,18 +230,38 @@ export class ProjectRepository {
   }
 
   delete(id: string): boolean {
-    const result = this.db.prepare('DELETE FROM projects WHERE id = ?').run(id);
-    return Number(result.changes) > 0;
+    // product_access and service_credentials are project-scoped grants that
+    // reference projects with a foreign key; they cannot outlive the project.
+    // Remove them in the same transaction, otherwise a leftover row turns a
+    // project delete into a raw FOREIGN KEY constraint failure.
+    this.db.exec('BEGIN');
+    try {
+      this.db
+        .prepare('DELETE FROM product_access WHERE project_id = ?')
+        .run(id);
+      this.db
+        .prepare('DELETE FROM service_credentials WHERE project_id = ?')
+        .run(id);
+      const result = this.db
+        .prepare('DELETE FROM projects WHERE id = ?')
+        .run(id);
+      this.db.exec('COMMIT');
+      return Number(result.changes) > 0;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
   }
 
-  // Dependent rows that carry foreign keys without ON DELETE. The route
-  // refuses deletion while any exist so the owner removes tokens,
-  // assignments and billing periods explicitly instead of hitting a raw
-  // SQLite constraint 500.
+  // Dependent rows that would be orphaned or violate a foreign key when the
+  // project disappears. The route refuses deletion while any exist so the
+  // owner removes tokens / assignments / billing periods explicitly, and
+  // purges the append-only usage history with DELETE /:id/usage.
   dependentCounts(projectId: string): {
     tokens: number;
     assignments: number;
     billing_periods: number;
+    usage_events: number;
   } {
     const count = (table: string): number => {
       const row = this.db
@@ -210,7 +273,18 @@ export class ProjectRepository {
       tokens: count('tokens'),
       assignments: count('assignments'),
       billing_periods: count('billing_periods'),
+      usage_events: count('usage_events'),
     };
+  }
+
+  // The usage ledger is append-only for reporting; a project delete must not
+  // leave its rows pointing at a project that no longer exists. The owner
+  // purges them explicitly and the route audits how many disappeared.
+  deleteUsage(projectId: string): number {
+    const result = this.db
+      .prepare('DELETE FROM usage_events WHERE project_id = ?')
+      .run(projectId);
+    return Number(result.changes);
   }
 
   listTokens(projectId: string): TokenView[] {
@@ -255,6 +329,16 @@ export class ProjectRepository {
       .prepare('UPDATE tokens SET enabled = ? WHERE id = ?')
       .run(enabled ? 1 : 0, tokenId);
     return Number(result.changes) > 0;
+  }
+
+  // Owner-initiated token deletion. The owning project and hint are returned
+  // so the route can audit what disappeared; the plaintext token is never
+  // recoverable from the stored hash.
+  deleteToken(tokenId: string): { projectId: string; view: TokenView } | null {
+    const row = this.tokenRow(tokenId);
+    if (!row) return null;
+    this.db.prepare('DELETE FROM tokens WHERE id = ?').run(tokenId);
+    return { projectId: row.project_id, view: toTokenView(row) };
   }
 
   // Authenticate a plaintext project token. Succeeds only when the token and

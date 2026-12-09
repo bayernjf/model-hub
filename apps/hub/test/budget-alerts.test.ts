@@ -127,7 +127,7 @@ describe('budget watermark alerts', () => {
       },
       body: JSON.stringify({
         project: 'zeus',
-        feature: 'noul',
+        feature: 'chat',
         billing_source: 'builtin',
         provider: 'ark',
         model: 'doubao-seed-1-6-250615',
@@ -216,7 +216,7 @@ describe('budget watermark alerts', () => {
       },
       body: JSON.stringify({
         project: 'zeus',
-        feature: 'noul',
+        feature: 'chat',
         billing_source: 'builtin',
         provider: 'ark',
         model: 'doubao-seed-1-6-250615',
@@ -232,8 +232,8 @@ describe('budget watermark alerts', () => {
     await vi.waitFor(() => expect(quiet.webhookCalls).toHaveLength(0));
   });
 
-  it('never alerts on byok reports (no owner cost)', async () => {
-    await report(1_000_000, { billing_source: 'byok' });
+  it('never alerts on org_own reports (no owner cost)', async () => {
+    await report(1_000_000, { billing_source: 'org_own' });
     await vi.waitFor(() => expect(s.webhookCalls).toHaveLength(0));
   });
 
@@ -251,7 +251,7 @@ describe('budget watermark alerts', () => {
         },
         body: JSON.stringify({
           project: 'zeus',
-          feature: 'noul',
+          feature: 'chat',
           billing_source: 'builtin',
           provider: 'ark',
           model: 'doubao-seed-1-6-250615',

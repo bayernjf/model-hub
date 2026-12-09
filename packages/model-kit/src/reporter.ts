@@ -43,7 +43,14 @@ export async function postUsage(
     project: input.project,
     feature: input.feature,
     billing_source: input.billingSource,
-    provider: input.model.adapter?.dialect ?? input.model.model,
+    // Historical bug: this fell back to the model name, which put 600+ rows
+    // into `provider == model` and made per-vendor aggregation meaningless.
+    // The hub now projects a real vendor slug; the dialect/model fallbacks
+    // only cover hubs and env-resolved models that carry none.
+    provider:
+      input.model.provider ??
+      input.model.adapter?.dialect ??
+      input.model.model,
     model: input.model.model,
     assignment_id: input.model.assignmentId || null,
     input_tokens: input.inputTokens ?? 0,
@@ -85,8 +92,14 @@ export async function postUsage(
   }
 }
 
+// Reports that have not settled yet. A short-lived process (one CLI run, one
+// job) exits before the last POST finishes, and the row is lost with no trace:
+// the hub sees a gap, and nothing in the caller's output explains it.
+const inFlight = new Set<Promise<void>>();
+
 // Schedule a report without awaiting it (returns the promise for callers
-// that want to flush before shutdown).
+// that want to flush before shutdown). The promise is tracked so a caller can
+// drain the queue instead of relying on the event loop staying alive.
 export function reportUsageInBackground(
   hubUrl: string,
   token: string,
@@ -94,5 +107,27 @@ export function reportUsageInBackground(
   input: UsageInput,
   onError?: (reason: string) => void,
 ): Promise<void> {
-  return postUsage(hubUrl, token, fetchImpl, input, onError);
+  const pending = postUsage(hubUrl, token, fetchImpl, input, onError).finally(() => {
+    inFlight.delete(pending);
+  });
+  inFlight.add(pending);
+  return pending;
+}
+
+// Resolve once every scheduled report has settled. Never rejects: individual
+// failures are already surfaced through each report's `onError`.
+//
+// There is intentionally no retry: a report that failed on a network error or
+// a 5xx is lost, because replaying it later would need a durable queue and a
+// dedup key on the hub. Callers that care should log via `onError`.
+export async function flushUsageReports(): Promise<void> {
+  // Loop because a report can schedule another during the wait.
+  while (inFlight.size > 0) {
+    await Promise.allSettled([...inFlight]);
+  }
+}
+
+/** Test hook: how many reports are still outstanding. */
+export function pendingUsageReportCount(): number {
+  return inFlight.size;
 }

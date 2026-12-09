@@ -25,6 +25,13 @@ export interface UsageEventInsert {
   position_id?: string | null | undefined;
   department_id?: string | null | undefined;
   task_id?: string | null | undefined;
+  /**
+   * Owning org and, when the caller carried a user identity, that user.
+   * Callers on a project token know the org (the project has one) but not a
+   * user; callers reporting on behalf of a signed-in user fill both.
+   */
+  org_id?: string | null | undefined;
+  user_id?: string | null | undefined;
   ts: string;
 }
 
@@ -79,6 +86,12 @@ export interface CostAggregateRow {
   project: string;
   billing_source: string;
   day: string;
+  /**
+   * The calling surface (`cli.chat`, `embed`, ...). Part of the group-by so
+   * the dashboard can answer "which surface costs the most", which the
+   * project/model/day axes cannot.
+   */
+  feature: string;
   model: string;
   calls: number;
   input_tokens: number;
@@ -142,8 +155,8 @@ export class UsageRepository {
             model, assignment_id, input_tokens, output_tokens,
             cache_read_tokens, reasoning_tokens, quantity, http_status,
             cached, cost_micros, degraded, position_id, department_id, task_id,
-            ts, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            org_id, user_id, ts, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -166,6 +179,8 @@ export class UsageRepository {
         input.position_id ?? null,
         input.department_id ?? null,
         input.task_id ?? null,
+        input.org_id ?? null,
+        input.user_id ?? null,
         input.ts,
         createdAt,
       );
@@ -271,8 +286,8 @@ export class UsageRepository {
   }
 
   // Raw aggregation for the read-only cost dashboard (W7-4). Groups by project
-  // slug × billing_source × day × model. byok rows carry no cost (owner does
-  // not pay for user keys); their volume is still summed for display.
+  // slug × billing_source × day × model. org_own rows carry no cost (the org
+  // holds the key); their volume is still summed for display.
 
   // reasoning_tokens may be NULL per row (non-reasoning models); SUM skips
   // NULLs and COALESCE keeps all-empty groups at zero.
@@ -294,6 +309,7 @@ export class UsageRepository {
         `SELECT p.slug AS project,
                 u.billing_source AS billing_source,
                 date(u.ts) AS day,
+                u.feature AS feature,
                 u.model AS model,
                 COUNT(*) AS calls,
                 COALESCE(SUM(u.input_tokens), 0) AS input_tokens,
@@ -305,7 +321,7 @@ export class UsageRepository {
          FROM usage_events u
          JOIN projects p ON p.id = u.project_id
          ${where}
-         GROUP BY p.slug, u.billing_source, date(u.ts), u.model
+         GROUP BY p.slug, u.billing_source, date(u.ts), u.feature, u.model
          ORDER BY day DESC, project ASC, model ASC`,
       )
       .all(...params) as unknown as CostAggregateRow[];

@@ -74,7 +74,7 @@ describe('model-hub /metrics', () => {
     insertUsage(t.db, {
       id: 'use-2',
       model: 'doubao-seed-1-6',
-      billing_source: 'byok',
+      billing_source: 'org_own',
       input_tokens: 10,
       output_tokens: 5,
       cost_micros: null,
@@ -94,7 +94,7 @@ describe('model-hub /metrics', () => {
       'modelhub_usage_calls{model="doubao-seed-1-6",billing_source="builtin"} 1',
     );
     expect(body).toContain(
-      'modelhub_usage_calls{model="doubao-seed-1-6",billing_source="byok"} 1',
+      'modelhub_usage_calls{model="doubao-seed-1-6",billing_source="org_own"} 1',
     );
     expect(body).toContain(
       'modelhub_usage_input_tokens{model="doubao-seed-1-6",billing_source="builtin"} 100',
@@ -104,7 +104,7 @@ describe('model-hub /metrics', () => {
     );
     // BYOK rows carry a NULL cost, which the metrics render as zero.
     expect(body).toContain(
-      'modelhub_usage_cost_micros{model="doubao-seed-1-6",billing_source="byok"} 0',
+      'modelhub_usage_cost_micros{model="doubao-seed-1-6",billing_source="org_own"} 0',
     );
     expect(body).toContain(
       'modelhub_usage_calls{model="agnes-video-2.5-flash",billing_source="builtin"} 1',

@@ -146,7 +146,10 @@ describe('016 backup guard', () => {
     process.env.HUB_BACKUP_PATH = backupPath;
     const db = openDatabase(dbPath);
 
-    expect(migrateUp(db)).toEqual([
+    // Only the first four are asserted: migrations after 019 (unified identity
+    // and org isolation) are not what this guard is about, and pinning the
+    // whole list here would break every time one is added.
+    expect(migrateUp(db).slice(0, 4)).toEqual([
       TARGET,
       '017_billing.sql',
       '018_usage_org_dims.sql',
@@ -168,7 +171,7 @@ describe('016 backup guard', () => {
     const dbPath = join(dir, 'model-hub.db');
     const db = openDatabase(dbPath);
 
-    expect(migrateUp(db)).toHaveLength(19);
+    expect(migrateUp(db)).toHaveLength(25);
     db.close();
   });
 });

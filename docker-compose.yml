@@ -30,6 +30,11 @@ services:
       # to the URL at most once per UTC day per level.
       HUB_BUDGET_WEBHOOK_URL: ${HUB_BUDGET_WEBHOOK_URL:-}
       HUB_BUDGET_WEBHOOK_SECRET: ${HUB_BUDGET_WEBHOOK_SECRET:-}
+      # Unified identity (docs/20-unified-identity.md). Signs user access
+      # tokens; products verify with the same value under
+      # USER_IDENTITY_VERIFY_KEY. Empty keeps the auth endpoints at 503, which
+      # is the correct fail-closed state until the key is provisioned.
+      USER_IDENTITY_SIGNING_KEY: ${USER_IDENTITY_SIGNING_KEY:-}
     ports:
       # Bind to loopback only; Caddy/Tailscale handles external exposure.
       - "127.0.0.1:8791:8791"

@@ -1,5 +1,8 @@
 # 成本治理（Cost Governance，PRD F6 / M5）
 
+> 调用方如何上报、来源如何归因、看板应显示哪些 usage 字段，见
+> [`10-usage-metering.md`](10-usage-metering.md)。
+
 预算从"只存不执行"到"告警 + 强制 + 降级"。本文是消费方（zeus / loom /
 atlas 等）与运维的对接契约。语义缓存按裁定 D-3 暂缓，不在本层。
 

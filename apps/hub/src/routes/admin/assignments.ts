@@ -81,5 +81,27 @@ export function assignmentRoutes(
     }
   });
 
+  // Remove one assignment without replacing the project's whole set.
+  routes.delete('/:id', requireOwner(), (c) => {
+    const id = c.req.param('id');
+    const removed = repo.remove(id);
+    if (!removed) return c.json({ error: { code: 'not_found' } }, 404);
+    writeAudit(db, {
+      actor: c.get('session')?.username ?? 'unknown',
+      action: 'assignment.delete',
+      targetType: 'assignment',
+      targetId: id,
+      result: 'success',
+      ip: clientIp(c),
+      detail: JSON.stringify({
+        project_id: removed.project_id,
+        model_id: removed.model_id,
+        alias: removed.alias,
+      }),
+    });
+    revision.bump();
+    return c.json({ ok: true, assignment: removed });
+  });
+
   return routes;
 }

@@ -13,6 +13,8 @@ interface Project {
   slug: string;
   display_name: string;
   enabled: boolean;
+  /** SSO 回调白名单；空数组表示这个产品还不能走授权码流程。 */
+  allowed_redirect_uris: string[];
 }
 
 interface ProjectDetail extends Project {
@@ -246,6 +248,7 @@ export default function Projects() {
                 {expanded.has(p.id) && (
                   <tr>
                     <td colSpan={5}>
+                      <RedirectUris project={p} onSaved={load} />
                       <div className="token-list">
                         {p.tokens.length === 0 && (
                           <span className="dim">暂无 Token</span>
@@ -276,6 +279,94 @@ export default function Projects() {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+// SSO 回调白名单：hub 只接受登记过的 redirect_uri，未登记的产品在
+// authorize 一步直接 400。以前只能打 API，现在管理台可改。
+function RedirectUris({
+  project,
+  onSaved,
+}: {
+  project: Project;
+  onSaved: () => Promise<void> | void;
+}) {
+  const [draft, setDraft] = useState(project.allowed_redirect_uris.join('\n'));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const dirty = draft !== project.allowed_redirect_uris.join('\n');
+
+  const submit = async () => {
+    setSaving(true);
+    setError(null);
+    setSaved(false);
+    const uris = draft
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    try {
+      const res = await apiFetch(`/api/admin/projects/${project.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ allowed_redirect_uris: uris }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: { message?: string };
+        };
+        // The server validates each entry and names the offending one, so a
+        // rejection here is the useful message rather than a generic failure.
+        setError(data.error?.message ?? `保存失败（HTTP ${res.status}）`);
+        return;
+      }
+      setSaved(true);
+      await onSaved();
+    } catch {
+      setError('网络异常：白名单未保存。');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="redirect-uris">
+      <div className="redirect-uris__head">
+        <strong>SSO 回调白名单</strong>
+        <span className="dim">
+          每行一条；支持 <code>http://127.0.0.1:*/callback</code> 这类回环通配
+        </span>
+      </div>
+      <textarea
+        className="mono"
+        rows={Math.min(Math.max(project.allowed_redirect_uris.length + 1, 2), 5)}
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setSaved(false);
+        }}
+        placeholder="http://127.0.0.1:*/auth/model-hub/callback"
+        aria-label={`${project.slug} 的 SSO 回调白名单`}
+      />
+      <div className="form-actions">
+        <button
+          className="btn btn--primary"
+          disabled={saving || !dirty}
+          onClick={() => void submit()}
+        >
+          {saving && <Loader2 size={13} className="spin" />} 保存白名单
+        </button>
+        {saved && !dirty && <span className="dim">已保存</span>}
+        {project.allowed_redirect_uris.length === 0 && !dirty && (
+          <span className="dim">未登记：该产品暂时无法完成 SSO 登录</span>
+        )}
+      </div>
+      {error && (
+        <div className="error" role="alert">
+          {error}
+        </div>
+      )}
     </div>
   );
 }

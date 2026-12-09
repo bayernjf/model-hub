@@ -259,3 +259,115 @@ input, select, textarea {
 }
 .th-sort:hover { color: var(--ink); }
 .th-sort:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* ---- identity: users and organizations ---- */
+.row-click { cursor: pointer; }
+.row-click:hover { background: var(--steel-850); }
+
+.hint { margin: 0; font-size: 13px; line-height: 1.6; max-width: 760px; }
+
+/* Search sits inline with the result count rather than stacking above it. */
+.field--inline { flex-direction: row; align-items: center; gap: 8px; }
+.field--inline input { min-width: 260px; }
+
+/* An account can belong to several orgs; chips stay on one line and wrap. */
+.org-chip { display: inline-block; margin-right: 10px; font-size: 12px; }
+
+.section-body { display: flex; flex-direction: column; gap: 10px; padding: 10px 0 6px; }
+.section-body .section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.session-list, .member-list { display: flex; flex-direction: column; gap: 6px; }
+.session-item, .member-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: var(--steel-900);
+}
+
+/* One checkbox per product: the grant set is the unit of truth, so the grid
+   mirrors the checkbox state rather than listing only what is enabled. */
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 6px;
+}
+.product-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: var(--hair);
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.product-check:hover { background: var(--steel-800); }
+.product-check input { padding: 0; }
+
+/* Both identity tables carry long mono strings (emails, slugs); wrapping them
+   mid-token is unreadable, so the table scrolls sideways instead. */
+/* A flex item defaults to min-width:auto, so without this the table widens the
+   page instead of scrolling inside the panel. */
+.panel--scroll { overflow-x: auto; min-width: 0; }
+.identity-table { min-width: 660px; }
+
+/* The action cell stays reachable while the rest scrolls sideways: on a narrow
+   window the禁用 button must not be the part that gets clipped. */
+.identity-table th:last-child,
+.identity-table td:last-child:not([colspan]) {
+  position: sticky;
+  right: 0;
+  background: var(--steel-850);
+  box-shadow: -8px 0 12px -8px rgba(0, 0, 0, 0.75);
+}
+.identity-table th, .identity-table td { white-space: nowrap; }
+.identity-table td .section-body,
+.identity-table td .session-list,
+.identity-table td .member-list,
+.identity-table td .product-grid { white-space: normal; }
+
+/* Below the desktop breakpoint the sidebar turns into a bar and the content
+   loses ~220px, so the least-load-bearing column is dropped instead of forcing
+   a sideways scroll on every visit. */
+@media (max-width: 1024px) {
+  .identity-table--users th:nth-child(5),
+  .identity-table--users td:nth-child(5) { display: none; }
+  .identity-table--orgs th:nth-child(2),
+  .identity-table--orgs td:nth-child(2) { display: none; }
+  .identity-table { min-width: 0; }
+}
+
+/* SSO 回调白名单编辑区：在项目展开行里，位于 token 列表上方。 */
+.redirect-uris {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 8px 4px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  margin-bottom: 4px;
+}
+.redirect-uris__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.redirect-uris textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+  font-size: 12px;
+  line-height: 1.6;
+}

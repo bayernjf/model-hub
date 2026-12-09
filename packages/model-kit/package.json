@@ -1,7 +1,6 @@
 {
-  "name": "@model-hub/model-kit",
-  "version": "0.4.0",
-  "private": true,
+  "name": "@bayjf/model-kit",
+  "version": "0.5.1",
   "description": "Project-side client for model-hub: pull and cache the projected catalog, resolve models by alias/modality/role, run L3/L4 connection tests, and report usage.",
   "type": "module",
   "engines": {
@@ -11,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./auth": {
+      "types": "./dist/auth.d.ts",
+      "import": "./dist/auth.js"
     }
   },
   "files": [
@@ -28,5 +31,8 @@
     "@types/node": "^22.10.5",
     "@types/ws": "^8.18.2",
     "typescript": "^5.7.2"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

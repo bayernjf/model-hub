@@ -110,7 +110,7 @@ describe('usage reporting', () => {
 
   const validUsage = {
     project: 'zeus',
-    feature: 'noul',
+    feature: 'chat',
     billing_source: 'builtin',
     billing_type: 'payg',
     provider: 'ark',
@@ -154,10 +154,28 @@ describe('usage reporting', () => {
     expect(events[0]?.cost_micros ?? 0).toBeGreaterThan(0);
   });
 
-  it('records null cost for byok usage', async () => {
+  it('accepts a whitelisted feature and rejects aliases, probes, and free text', async () => {
+    const allowed = await report({
+      ...validUsage,
+      assignment_id: s.assignmentId,
+      feature: 'cli.chat',
+    });
+    expect(allowed.status).toBe(200);
+
+    for (const feature of ['pricing-verify', 'noul', 'f'.repeat(65), '']) {
+      const res = await report({
+        ...validUsage,
+        assignment_id: s.assignmentId,
+        feature,
+      });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it('records null cost for org_own usage', async () => {
     const res = await report({
       ...validUsage,
-      billing_source: 'byok',
+      billing_source: 'org_own',
       assignment_id: s.assignmentId,
     });
     expect(res.status).toBe(200);
@@ -220,7 +238,7 @@ describe('usage aggregation', () => {
     const repo = new UsageRepository(s.t.db);
     repo.append({
       project_id: s.projectId,
-      feature: 'noul',
+      feature: 'chat',
       billing_source: 'builtin',
       billing_type: 'payg',
       provider: 'ark',

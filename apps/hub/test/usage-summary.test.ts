@@ -145,7 +145,7 @@ describe('usage summary endpoint', () => {
     // 1M input + 1M output = 120000 + 300000 = 420000 micros (42% of 1M).
     await report({
       project: 'zeus',
-      feature: 'noul',
+      feature: 'chat',
       billing_source: 'builtin',
       provider: 'ark',
       model: 'doubao-seed-1-6-250615',
@@ -186,7 +186,7 @@ describe('usage summary endpoint', () => {
     const repo = new UsageRepository(s.t.db);
     const base: Omit<UsageEventInsert, 'ts'> = {
       project_id: s.projectId,
-      feature: 'noul',
+      feature: 'chat',
       billing_source: 'builtin',
       billing_type: 'payg',
       provider: 'ark',
@@ -216,7 +216,7 @@ describe('usage summary endpoint', () => {
     const repo = new UsageRepository(s.t.db);
     repo.append({
       project_id: s.projectId,
-      feature: 'adhoc',
+      feature: 'chat',
       billing_source: 'builtin',
       billing_type: 'payg',
       provider: 'ark',
@@ -241,11 +241,11 @@ describe('usage summary endpoint', () => {
     expect(data.unassigned_spent_micros).toBe(555);
   });
 
-  it('never counts byok spend against budgets', async () => {
+  it('never counts org_own spend against budgets', async () => {
     await report({
       project: 'zeus',
-      feature: 'noul',
-      billing_source: 'byok',
+      feature: 'chat',
+      billing_source: 'org_own',
       provider: 'ark',
       model: 'doubao-seed-1-6-250615',
       assignment_id: s.noulId,

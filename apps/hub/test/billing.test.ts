@@ -12,6 +12,7 @@ function row(overrides: Partial<CostAggregateRow> = {}): CostAggregateRow {
     project: 'zeus',
     day: '2026-11-15',
     billing_source: 'builtin',
+    feature: 'chat',
     model: 'doubao-seed-1-6',
     calls: 1,
     input_tokens: 10,
@@ -56,13 +57,13 @@ describe('periodBounds', () => {
 });
 
 describe('buildStatement', () => {
-  it('bills builtin and only meters byok', () => {
+  it('bills builtin and only meters org_own', () => {
     const rows = [
       row({ project: 'zeus', cost_micros: 300 }),
       row({ project: 'zeus', cost_micros: 200 }),
       row({
         project: 'zeus',
-        billing_source: 'byok',
+        billing_source: 'org_own',
         input_tokens: 500,
         output_tokens: 100,
         cost_micros: 4000,
@@ -72,7 +73,7 @@ describe('buildStatement', () => {
 
     expect(statement.billable.amount_micros).toBe(500);
     expect(statement.billable.calls).toBe(2);
-    // byok money never passes through us, even though the row carries a cost.
+    // org_own money never passes through us, even though the row carries a cost.
     expect(statement.metered_only.amount_micros).toBe(0);
     expect(statement.metered_only.calls).toBe(1);
     expect(statement.metered_only.input_tokens).toBe(500);
@@ -117,9 +118,9 @@ describe('buildStatement', () => {
     expect(statement.by_model.map((line) => line.model)).toEqual(['b', 'a']);
   });
 
-  it('states the byok rule in the payload so a reader does not need the docs', () => {
+  it('states the org_own rule in the payload so a reader does not need the docs', () => {
     const statement = buildStatement([], '2026-11');
-    expect(statement.note).toContain('byok');
+    expect(statement.note).toContain('org_own');
     expect(statement.metered_only.amount_micros).toBe(0);
     expect(statement.currency).toBe('USD');
     expect(statement.unattributed_rows).toBe(0);
@@ -133,17 +134,17 @@ describe('buildStatement', () => {
     expect(buildStatement([], '2026-11', 2.7).unattributed_rows).toBe(2);
   });
 
-  it('keeps a byok model line distinguishable from a free one', () => {
+  it('keeps a org_own model line distinguishable from a free one', () => {
     const rows = [
-      row({ project: 'zeus', model: 'byok-model', billing_source: 'byok', cost_micros: 4000 }),
+      row({ project: 'zeus', model: 'org_own-model', billing_source: 'org_own', cost_micros: 4000 }),
       row({ project: 'zeus', model: 'paid-model', cost_micros: 300 }),
     ];
     const statement = buildStatement(rows, '2026-11');
-    const byokLine = statement.by_model.find((line) => line.model === 'byok-model');
+    const orgOwnLine = statement.by_model.find((line) => line.model === 'org_own-model');
 
     // The page can only print "仅计量" if the payload carries the distinction;
-    // otherwise a byok model renders as a zero amount and reads as free.
-    expect(byokLine).toMatchObject({ billable_micros: 0, metered_calls: 1 });
+    // otherwise a org_own model renders as a zero amount and reads as free.
+    expect(orgOwnLine).toMatchObject({ billable_micros: 0, metered_calls: 1 });
     expect(
       statement.by_model.find((line) => line.model === 'paid-model'),
     ).toMatchObject({ billable_micros: 300, metered_calls: 0 });
@@ -213,10 +214,10 @@ function seedBillingData(db: DatabaseSync): void {
         cached, cost_micros, ts, created_at)
      VALUES (?, ?, 'chat', ?, 'ark', 'doubao', 10, 20, 0, 200, 0, ?, ?, '2026-11-01T00:00:00Z')`,
   );
-  // zeus: builtin 300 + 200, byok 4000 (metered only); loom: builtin 100.
+  // zeus: builtin 300 + 200, org_own 4000 (metered only); loom: builtin 100.
   insertUsage.run('use_z1', 'prj_zeus', 'builtin', 300, '2026-11-15T00:00:00Z');
   insertUsage.run('use_z2', 'prj_zeus', 'builtin', 200, '2026-11-16T00:00:00Z');
-  insertUsage.run('use_z3', 'prj_zeus', 'byok', 4000, '2026-11-17T00:00:00Z');
+  insertUsage.run('use_z3', 'prj_zeus', 'org_own', 4000, '2026-11-17T00:00:00Z');
   insertUsage.run('use_l1', 'prj_loom', 'builtin', 100, '2026-11-18T00:00:00Z');
 }
 
@@ -238,7 +239,7 @@ describe('freezeStatement (T-B1-04)', () => {
     const byProject = new Map(rows.map((r) => [r.project_id, r.amount_micros]));
     expect(byProject.get('prj_zeus')).toBe(500);
     expect(byProject.get('prj_loom')).toBe(100);
-    // byok money never enters the frozen statement.
+    // org_own money never enters the frozen statement.
     expect(byProject.get('prj_zeus')).not.toBe(4500);
   });
 

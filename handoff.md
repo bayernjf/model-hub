@@ -3,7 +3,9 @@
 ## 待办登记（标准）
 
 > 本段是本产品唯一活跃待办入口；详细背景见下方原有章节。完成一项改 `[x]`，并在“最近变更 / Recently shipped”留证据。
-> 最近同步：2026-12-03
+> 最近同步：2026-12-06
+
+> blocker scope: prod —— MH-02 挡对外/上生产，本地核心模型网关不依赖；其余条目 scope 见下方分层说明。
 
 <!-- tier0:todos v1 -->
 | id | title | status | priority | owner | next | evidence | updated |
@@ -13,6 +15,16 @@
 | MH-03 | W7-5 生产宿主机部署 | planned | p3 | self | 后置：按云服务器方案部署并跑 healthz + 备份；本地 MVP 不依赖 | `DEPLOYMENT.md` | 2026-12-03 |
 | MH-04 | zeus Jev 专用决策模型注册 | done | p2 | self | Jev 已下线，zeus 决策后端改用 ark-code-latest 走 hub 主路径，原 Jev 注册无需进行 | `handoff.md` | 2026-11-27 |
 | MH-05 | ASR WebSocket 探测能力 | done | p2 | self | 已完成（2026-11-19，commit `7338606`） | `apps/hub/src/connection-test.ts:395` | 2026-11-25 |
+| MH-06 | Usage 上报统一接入 | done | p2 | self | 规格见 `docs/10-usage-metering.md`（拍板“一产品一 project”）；v1 读面随 MH-12 落地，问答汇总属 v1.5 | `docs/10-usage-metering.md` | 2026-12-06 |
+| MH-07 | 管理面删除能力（token / assignment / usage） | done | p2 | self | token DELETE、assignment 单条 DELETE、usage 依赖计数 + purge；项目删除在 usage 未清时 409；commits `e018d31` / `e339ffc` / `b9cb40d`；全量 55 文件 / 513 项 + typecheck 全绿；**smoke-proj 已于 2026-12-06 清理完成**（5 assignments / 2 tokens / 6 usage / 1 product_access，项目 GET 404）；已推送 | `apps/hub/src/routes/admin/projects.ts` + `apps/hub/src/routes/admin/assignments.ts` + `apps/hub/src/repositories/projects.ts` | 2026-12-06 |
+| MH-08 | project delete 的 identity FK 清理 | done | p2 | self | 已修（commits `ee038b6` / `70e918d`）：新建项目默认归 `default` org；project 删除事务级联删除 `product_access` / `service_credentials`；全量 55 文件 / 514 项 + typecheck/build 全绿；真实容器冒烟通过（临时项目 → product_access → DELETE 200 → GET 404）；已推送 | `apps/hub/src/repositories/projects.ts` + `apps/hub/test/projects-crud.test.ts` | 2026-12-06 |
+| MH-09 | 拆分 agent-world / atlas project | done | p2 | self | hub 侧完成：新建 `agent-world`（`prj_5fc6ed22e720cc68a8671a7e44869127`）与 `atlas`（`prj_18ffbdc957812fadd8ad3beee7aa9bcb`），各复制 tier0-local 3 条 assignment，签发新 token 写入两仓 `.env`（0600）；两仓容器已 `--force-recreate`，env 与容器 token 一致，新 token 于 14:46 last_used（catalog 3 models）；首次真实调用后确认 usage 落到新 project；已推送 | 两仓 `.env` + hub admin API | 2026-12-06 |
+| MH-10 | 统一身份 hub 侧（真 SSO） | done | p1 | self | 8 个 auth 端点（注册/登录/刷新/登出/会话等）+ 7 个管理面端点（users / orgs / 授权 / 停用）+ `/users` `/orgs` 页面；一次注册全产品通，企业按 org 授权写进 `aud`；migration 019-024；实机闭环（`aud=[]` → 授权 → `aud=["auriga"]` → 撤销 → 停用 403） | `apps/hub/src/routes/auth.ts` + `apps/hub/src/routes/admin/identity.ts` | 2026-12-06 |
+| MH-11 | 产品侧接统一身份 | open | p1 | self | hub 侧自举已补齐（`/signin` + authorize 浏览器分流）+ 回调白名单可经 `PATCH /api/admin/projects/{id}` 登记（前端此前只能改库）；job-agent 已以第三个 provider 接入并用真实 provider 跑通授权码换身份；2026-12-07 agent-world SSO 端到端通过（signin 表单 → callback → `/api/auth/me` 200；Docker registry 修复 `a1351e05`；public/internal hub URL 拆分 `1bb5d9d6`，authorize 用 `127.0.0.1:8791`、exchange 用 `model-hub:8791`，无 host 改写）；commerce/atlas/loom 已同拆 public hub URL（`886230c` / `f078cc1` / `572fe88`）；未做产品 UI 登录页 | `docs/21-product-sso-integration.md` | 2026-12-07 |
+| MH-12 | usage 读面与供应商归因 | done | p2 | self | 投影补 `provider` slug（`PROJECTION_SCHEMA_VERSION` 触发 revision bump）+ `by_feature` 聚合 + `flushUsageReports()`；真实链路实测 `provider=ark-plan`（此前回退成 model 名，历史 642 行脏数据按文档不回填）；kit 新增 3 个导出符号，版本仍 0.4.0 | `apps/hub/src/projection.ts` + `apps/hub/test/costs.test.ts` | 2026-12-06 |
+| MH-13 | model-kit 发布 npm 包 | done | p1 | self | `@bayjf/model-kit@0.5.0` 已发布到 npm（scope 由 `@model-hub` 改为 `@bayjf`：npm 上 `model-hub` 名字属他人）；仓库内 import / workspace / 文档同步改名；`RELEASING.md` 记录认证坑（`NPM_CONFIG_USERCONFIG` 指向沙箱 npmrc，`npm whoami` 报 E401 但 token 有效，发布须显式传 `--//registry.npmjs.org/:_authToken`）；token 为 bypass-2FA granular（2027-01 起被 npm 撤销，届时改 OTP 或 Trusted Publishing） | `packages/model-kit/package.json` + `RELEASING.md` | 2026-12-07 |
+| MH-14 | usage 完整性 G1–G4 | done | p2 | self | G1 失败上报（4xx/5xx 原码、auriga 超时 499、传输层 0；请求未发出不记）、G2 `cached_tokens`、G3 `reasoning_tokens`、G4 `AURIGA_USAGE_FEATURE` 可配；auriga commit `808f764`，model-hub `ea7967a`；实跑 rowid 713–716；报告称 auriga 714/80，本次复跑 usage/kit-adapter 31 项全过 | `docs/24-usage-integrity-2026-12-07.md` §九 + auriga `docs/2026-12-07-usage-integrity.md` | 2026-12-07 |
+| MH-15 | feature 白名单 + protocol 拦截 | done | p2 | self | `feature` 改为 `USAGE_FEATURES` 白名单（含当前 surfaces，排除 `pricing-verify` / `m3a*` / `e2e-business-simulation` 等临时值），contract 与 fixture 同步；provider 写入只接受 `openai-compatible`，`anthropic` / `gemini` 返回 400；全量 57 文件 / 538 项 + typecheck/build 全绿；未 push | `apps/hub/src/reporting-schemas.ts` + `apps/hub/src/validation.ts` + `contracts/schemas/usage-request.json` | 2026-12-07 |
 <!-- /tier0:todos -->
 
 > 2026-12-03 blocker 分层：`MH-02` = `prod`（Agnes 视频真实生成复测，挡对外/上生产；本地核心模型网关不依赖）。`MH-03` 为 planned 后置。跨 Tier 汇总见 `bayjf/docs/TIER-BLOCKERS.md`。
@@ -38,9 +50,61 @@ ASR 探测实现见 `probeAsrWs`（`apps/hub/src/connection-test.ts:395`），�
 本文件记录 M7 收尾的工程进展；设计事实仍以 bayjf `docs/tier0/` 文档为准。
 
 
+## 2026-12-07 身份链路首次真实跑通
+
+身份面此前只有端点与点对点验证，`users` 表为 0 行：没有任何账号真正注册过。
+今天用真实请求跑了一遍，结论是链路可用，不需要改代码。
+
+- `POST /pub/v1/auth/register`（personal）→ 201，建 `usr_0798655e…` 与 `personal-b603b5a9` org，
+  返回的 access token 里 `aud` 已含全部 7 个产品（个人桶自动全开，符合既定口径）。
+- `POST /pub/v1/auth/login` → 200；`GET /pub/v1/whoami` 返回 user / org / memberships（role=owner）/ aud。
+- 留下的测试账号：`e2e@model-hub.local`（personal）。密码不入文档，存在本地；
+  它的用途是每次升级后回归身份端点，**不要删除**。
+- 未验证：企业注册 → `aud=[]` → 授权 → 重新登录拿到 `aud=["auriga"]` 这一段是此前会话做的，
+  这次没有复跑；浏览器 PKCE 回环（`auriga auth login`）也未跑，需要人工点授权页。
+
+## 2026-12-07 可用面验收
+
+对着活容器（`127.0.0.1:8791`，healthy）核了一遍「能不能当产品用」。数据来自
+`/data/model-hub.db` 只读查询与端点实测，不是文档转述。
+
+**服务面**：`/healthz` 200（`{"status":"ok","service":"model-hub"}`）；`/login` 200；
+`/signin` 200（用户 SSO 页）；`/portal` 未登录 302。
+
+**模型网关（正在被真实使用）**：24 小时 46 次调用 / 303,649 tokens，全部来自
+`auriga`，模型 `ark-code-latest`，`billing_source=builtin`；`usage_events` 累计 700 行。
+
+**身份面**：6 个入口逐个打过，返回都符合"端点活、只是缺参数"：
+
+| 入口 | 无参响应 |
+|---|---|
+| `POST /pub/v1/auth/register` | 400 |
+| `POST /pub/v1/auth/login` | 401 `invalid_credentials` |
+| `GET /auth/authorize` | 400 |
+| `POST /pub/v1/auth/token` | 401 |
+| `POST /pub/v1/auth/refresh` | 400 |
+| `GET /pub/v1/whoami` | 401 |
+
+注意路径是 `/pub/v1/auth/*`，不是 `/api/auth/*`；`app.ts` 同时挂了 `/auth/*` 浏览器分流，
+所以 curl 直接打 `/api/auth/*` 会 404。
+
+**库内计数**：1 user（`e2e@model-hub.local`）、2 org、1 membership、7 sessions、
+3 auth_codes、12 product_access、10 token、7 project。
+
+**产品面**：7 个 project 齐全（zeus / job-agent / tier0-local / loom / auriga /
+agent-world / atlas），回调白名单只登记了 3 个（job-agent、loom、auriga），其余 4 个 null。
+
+**结论分两层**：
+
+- **本地自用：可交付。** 模型网关 + 身份中心都能跑，多产品共用 provider/assignment/token
+  已经工作，SSO 授权码链路有真实痕迹（3 条 auth_code、7 个 session）。
+- **对外产品：还不行。** 没有公网部署（`MH-03` 仍 planned，只绑 `127.0.0.1`）；真实用户
+  只有 1 个，注册/找回/多用户隔离没被第二个人验证过；产品侧身份只有 auriga（CLI）和
+  job-agent（Tier 1）接了代码，commerce / agent-world / loom 只有白名单没有接入。
+
 ## 当前状态
 
-Tier 0 模型枢纽本地闭环；当前 blocker 为 `MH-02`（视频 L2 per-provider 方言复测，prod），另有 1 项 planned。
+Tier 0 模型枢纽本地闭环，能力面为模型网关 + 统一身份 + 用量账本三块。blocker 仍为 `MH-02`（视频 L2 方言复测，prod）；planned 为 `MH-03`（生产部署）；`MH-11`（产品侧接 SSO）进行中：hub 侧自举与回调白名单登记已完成，job-agent 为第二个接入产品。`MH-06` / `MH-10` / `MH-12` 已于 2026-12-06 交付并推送；`MH-13` 于 2026-12-07 交付——`@bayjf/model-kit@0.5.0` 已上 npm，Tier 0 各产品统一依赖形态（`file:` / vendor tgz / git commit → npm）成为可能，尚未逐个改；`MH-14`（usage 完整性 G1–G4）同日闭环。2026-12-07 追加可用面验收：本地自用可交付，对外产品还差公网部署与多产品身份接入（详见上一节）。
 
 ## 文档地图
 
@@ -51,6 +115,31 @@ Tier 0 模型枢纽本地闭环；当前 blocker 为 `MH-02`（视频 L2 per-pro
 
 - 最近 5 条变更保留在本文件；更早记录滚入 `docs/handoff-archive-YYYY-MM-DD.md`。
 - 归档文件冻结只读，不再追加新决策。
+
+## 2026-12-07 用量完整性 G1–G4 闭环
+
+- G1 失败上报：`reportSuccess` / `reportFailure` 拆分；provider 4xx/5xx 记原状态码，auriga 自身超时 499，DNS/连接层失败 0；请求没发出不记（无 token 可记，记 0 是噪声）。
+- G2/G3：解析 `prompt_tokens_details.cached_tokens` 与 `completion_tokens_details.reasoning_tokens`；`ark-code-latest` 实测两者都有值（rowid 713–716）。
+- G4：`AURIGA_USAGE_FEATURE` 可配，eval 子进程自动传 `eval`；`chat` 与 `dream` 两值实测落库。
+- 证据：auriga `808f764`（12 文件，+372/−47）；model-hub `ea7967a`（报告 §九）。报告称 auriga tsc 0 / 714 passed（80 files）；本次只复跑 `usage` + `kit-adapter` 31 项，全过。
+- **口径更正**：`/costs` 无窗口累计为 711 次调用（input 543,528 / output 332,682 / cache 29,611 / reasoning 1,068 / 1,923,914 micros）；2026-12-06 UTC 单日窗口为 57 次。此前汇报里的“当日 710 次”是累计口径，不是单日。
+- **工作区状态**：auriga 另有未提交的 hooks 改动（`src/cli.ts`、`src/host/{runtime,acp/server}.ts`、`src/loop/loop.ts`、`src/tools/executor.ts`、`src/host/hooks/`、`tests/hooks.test.ts`），不属于 `808f764`；未动。
+
+## 2026-12-07 feature 白名单与 protocol 拦截
+
+- `UsageReportSchema.feature` 从 `min(1).max(64)` 改为 `z.enum(USAGE_FEATURES)`；白名单覆盖当前 surfaces（`chat`、`embed`、`textgen`、`vision`、`decision:choice`、`cli.chat` 等），排除 `pricing-verify` / `m3a1-proof` / `m3a2-proof` / `e2e-business-simulation` 等临时值。`contracts/schemas/usage-request.json` 与 fixture 同步。
+- Provider 写入只接受 `openai-compatible`；`anthropic` / `gemini` 仍在 `PROTOCOLS` 词汇表里，但会在 `validateProviderCreate/Update` 直接 400，避免“配置成功、调用全挂”。
+- 验证：`typecheck` + 57 文件 / 538 项 + `build` 全绿；contract fixture 已改为 `cli.chat`。活容器重建后实测：`POST /api/admin/providers` 的 `protocol=anthropic` 返回 400；`POST /pub/v1/usage` 的 `feature=pricing-verify` 返回 400。**未 push**。
+
+## 2026-12-06 管理面删除能力（P1）
+
+- token：`DELETE /api/admin/projects/tokens/:tokenId`（owner-only），返回被删 token 的 view（不含明文），审计 `project.delete_token`。
+- assignment：`DELETE /api/admin/assignments/:id`（owner-only），审计 `assignment.delete` 并 bump catalog revision。
+- project：`dependentCounts` 加 `usage_events`；有 usage 时删除返回 409 并提示先 purge；新增 `DELETE /api/admin/projects/:id/usage`（owner-only，审计 `project.purge_usage`，返回删除条数）。
+- 验证：typecheck + 55 文件 / 513 项全绿；commits `e018d31` / `e339ffc` / `b9cb40d`。
+- 2026-12-06 清理实跑：smoke-proj（`prj_6cc0aed63d47127835aa8d8ae3b2ab99`）删除 5 assignments、2 tokens、purge 6 usage；首次 project DELETE 因残留 `product_access` 行触发 FK 500，直接 SQL 删除该行后 project DELETE 200、GET 404。
+- MH-08 已修（commits `ee038b6` / `70e918d`）：新建项目默认归 `default` org（否则 `org_id` NULL 会脱离租户归因）；project 删除事务级联删除 `product_access` / `service_credentials`，不再因残留授权行触发 FK 500。全量 55 文件 / 514 项 + typecheck/build 全绿；真实容器冒烟通过（临时项目 `org_id=default` → grant `product_access` → DELETE 200 → GET 404）；**未 push**。
+- MH-09 完成（2026-12-06）：新建 `agent-world` / `atlas` 两个 project，各复制 tier0-local 的 3 条 assignment（`ark-code-latest` / `text` / `vision`），签发新 token 写入两仓 `.env`（0600）；两仓容器已 `--force-recreate`，env 与容器内 token 一致，新 token 于 14:46 被用于拉投影（catalog 3 models），agent-world 日志 `model-hub catalog active revision=98 pulled=3`；首次真实调用后确认 usage 归因落到新 project。tier0-local 保留为沙箱。
 
 ## 2026-11-27 Ark key 归属验证 + Tier 0 业务测试
 

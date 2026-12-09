@@ -1,0 +1,14 @@
+-- Rename the non-builtin billing source from `byok` to `org_own`.
+--
+-- Why the rename: `byok` collided with two different things. On the product
+-- side it means "the end user brought their own key", and that usage is never
+-- reported to the hub at all. What the hub actually meters is an organization
+-- using its own provider credentials — metered for volume, never billed. Two
+-- different facts sharing one label made the cost board claim that BYOK money
+-- passes through us, which it never does.
+--
+-- The live database has zero `byok` rows today (every recorded event is
+-- `builtin`), so on this machine the UPDATE below is a no-op. It is still here
+-- because the rename has to be correct on any database that does carry such
+-- rows, and a migration is the only place that intent is recorded.
+UPDATE usage_events SET billing_source = 'org_own' WHERE billing_source = 'byok';

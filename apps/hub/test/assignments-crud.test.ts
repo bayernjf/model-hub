@@ -302,4 +302,72 @@ describe('assignment management', () => {
       'second',
     ]);
   });
+
+  it('deletes a single assignment by id', async () => {
+    const mid2 = await importModel(
+      t.app,
+      cookie,
+      pid,
+      'doubao-seed-evolving',
+    );
+    const putRes = await put({
+      project_id: prj,
+      assignments: [
+        { model_id: mid, alias: 'one' },
+        { model_id: mid2, alias: 'two' },
+      ],
+    });
+    const data = (await putRes.json()) as {
+      assignments: Array<{ id: string; alias: string }>;
+    };
+    const first = data.assignments.find((a) => a.alias === 'one');
+    if (!first) throw new Error('missing assignment "one"');
+
+    const del = await t.app.request(`/api/admin/assignments/${first.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie },
+    });
+    expect(del.status).toBe(200);
+
+    const listed = await t.app.request(
+      `/api/admin/assignments?project=${prj}`,
+      { headers: { Cookie: cookie } },
+    );
+    const after = (await listed.json()) as {
+      assignments: Array<{ alias: string }>;
+    };
+    expect(after.assignments.map((a) => a.alias)).toEqual(['two']);
+
+    const again = await t.app.request(`/api/admin/assignments/${first.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie },
+    });
+    expect(again.status).toBe(404);
+  });
+
+  it('refuses an operator single delete', async () => {
+    await put({
+      project_id: prj,
+      assignments: [{ model_id: mid, alias: 'one' }],
+    });
+    const listed = await t.app.request(
+      `/api/admin/assignments?project=${prj}`,
+      { headers: { Cookie: cookie } },
+    );
+    const data = (await listed.json()) as {
+      assignments: Array<{ id: string }>;
+    };
+    const target = data.assignments[0];
+    if (!target) throw new Error('missing assignment');
+    const opCookie = await login(
+      t.app,
+      'operator',
+      'operator-password-123',
+    );
+    const del = await t.app.request(`/api/admin/assignments/${target.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: opCookie },
+    });
+    expect(del.status).toBe(403);
+  });
 });

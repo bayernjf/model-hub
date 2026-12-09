@@ -19,6 +19,16 @@ Owner 单用户自托管的**模型控制面**：在一处录入厂商凭证、�
 - **配置下发**：`GET /pub/v1/models`（Bearer、revision/ETag/304），
   项目侧 0600 缓存兜底，hub 宕机不影响运行。
 - **用量与测试**：`POST /pub/v1/usage`、`/health-checks`；L1–L4 连接测试。
+- **统一身份（真 SSO）**：`/pub/v1/auth/*` 注册/登录/刷新/登出 + `GET /auth/authorize`
+  浏览器分流；一次注册全产品可授权、一次登录全产品免登，企业按 org 授权写进 `aud`。
+  接入指南见 `docs/21-product-sso-integration.md`。
+- **SDK**：`@bayjf/model-kit`（npm，ESM-only）——模型调用 + `./auth` 子路径的
+  `createSsoClient` / `createUserAuthMiddleware` / `createPkcePair`；发布见 `RELEASING.md`。
+
+**当前可用边界（2026-12-07 实测）**：本地自用可交付，模型网关与身份中心都在跑
+（24 小时 46 次真实调用，auriga / `ark-code-latest`；SSO 授权码链路有真实痕迹）。
+对外还不能当产品用：没有公网部署（只绑 `127.0.0.1`）、真实注册用户只有 1 个、
+产品侧身份只有 auriga 与 job-agent 接了代码。细节见 `handoff.md` 的「2026-12-07 可用面验收」。
 
 本仓实现说明：[模型管理与激活（控制面说明）](docs/model-management.md)
 （实体与边界、激活判定、投影/缓存、用量归属、排障）。
