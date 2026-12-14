@@ -27,6 +27,8 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+      - name: Install Python client test dependencies
+        run: python -m pip install -e "clients/python[test]"
       - name: Design tokens in sync
         run: npm run check:tokens
       - name: Migration numbering + table set
