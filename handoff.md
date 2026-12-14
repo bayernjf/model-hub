@@ -3,7 +3,7 @@
 ## 待办登记（标准）
 
 > 本段是本产品唯一活跃待办入口；详细背景见下方原有章节。完成一项改 `[x]`，并在“最近变更 / Recently shipped”留证据。
-> 最近同步：2026-12-06
+> 最近同步：2026-12-10
 
 > blocker scope: prod —— MH-02 挡对外/上生产，本地核心模型网关不依赖；其余条目 scope 见下方分层说明。
 
@@ -25,6 +25,7 @@
 | MH-13 | model-kit 发布 npm 包 | done | p1 | self | `@bayjf/model-kit@0.5.0` 已发布到 npm（scope 由 `@model-hub` 改为 `@bayjf`：npm 上 `model-hub` 名字属他人）；仓库内 import / workspace / 文档同步改名；`RELEASING.md` 记录认证坑（`NPM_CONFIG_USERCONFIG` 指向沙箱 npmrc，`npm whoami` 报 E401 但 token 有效，发布须显式传 `--//registry.npmjs.org/:_authToken`）；token 为 bypass-2FA granular（2027-01 起被 npm 撤销，届时改 OTP 或 Trusted Publishing） | `packages/model-kit/package.json` + `RELEASING.md` | 2026-12-07 |
 | MH-14 | usage 完整性 G1–G4 | done | p2 | self | G1 失败上报（4xx/5xx 原码、auriga 超时 499、传输层 0；请求未发出不记）、G2 `cached_tokens`、G3 `reasoning_tokens`、G4 `AURIGA_USAGE_FEATURE` 可配；auriga commit `808f764`，model-hub `ea7967a`；实跑 rowid 713–716；报告称 auriga 714/80，本次复跑 usage/kit-adapter 31 项全过 | `docs/24-usage-integrity-2026-12-07.md` §九 + auriga `docs/2026-12-07-usage-integrity.md` | 2026-12-07 |
 | MH-15 | feature 白名单 + protocol 拦截 | done | p2 | self | `feature` 改为 `USAGE_FEATURES` 白名单（含当前 surfaces，排除 `pricing-verify` / `m3a*` / `e2e-business-simulation` 等临时值），contract 与 fixture 同步；provider 写入只接受 `openai-compatible`，`anthropic` / `gemini` 返回 400；全量 57 文件 / 538 项 + typecheck/build 全绿；未 push | `apps/hub/src/reporting-schemas.ts` + `apps/hub/src/validation.ts` + `contracts/schemas/usage-request.json` | 2026-12-07 |
+| MH-16 | Agnes 文本模型接入（agnes-3.0-flash） | open | p2 | self | hub 侧已配好：provider `Agnes`（`prov_ef9a80d0…`，`https://apihub.agnes-ai.com/v1`）下 文本模型 `agnes-3.0-flash`（`mdl_9fb47cd4…`，text，pricing 0，enabled），auriga 项目别名 `agnes-flash`（primary）。**2026-12-10 15:37 实测已可用**：经 Clash `节点选择=自动选择`（🇯🇵 日本-中转 01）+ `~/.auriga/proxy/proxy-shim.mjs`，10 次 GET 9 成、5 次 POST 4 成（失败为 TLS RST，非 4xx）；`auriga -p` 返回 ok；`T0-M1` 真跑用该模型 3 轮完成、`exitCode 0`。**限制**：免费档有速率上限——不限速时跑到第 16 轮被 `429 You’ve reached the API rate limit for free users` 打断；shim 已加 429 退避（`AURIGA_429_ATTEMPTS`/`AURIGA_429_WAIT_MS`）与客户端限速（`AURIGA_MIN_INTERVAL_MS`，M1 用 2500ms）。**定位**：仍按 owner 2026-12-10 决定作备用档，Ark 恢复后切回；`agnes-local` 中继别名已撤、Relay provider 已 disable，勿用 | `apps/hub` admin API + `~/.auriga/proxy/proxy-shim.mjs` | 2026-12-10 |
 <!-- /tier0:todos -->
 
 > 2026-12-03 blocker 分层：`MH-02` = `prod`（Agnes 视频真实生成复测，挡对外/上生产；本地核心模型网关不依赖）。`MH-03` 为 planned 后置。跨 Tier 汇总见 `bayjf/docs/TIER-BLOCKERS.md`。

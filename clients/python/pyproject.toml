@@ -15,7 +15,7 @@ authors = [{ name = "BayJF" }]
 #   pip install "model-hub-client @ git+ssh://git@host/model-hub.git@v0.1.0#subdirectory=clients/python"
 
 [project.optional-dependencies]
-test = []
+test = ["pytest>=8.0"]
 
 [tool.setuptools.packages.find]
 where = ["."]
