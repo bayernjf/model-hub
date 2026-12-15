@@ -20,10 +20,14 @@ COPY apps/hub/tsconfig.json apps/hub/tsconfig.build.json apps/hub/
 COPY packages/model-kit/tsconfig.json packages/model-kit/tsconfig.build.json packages/model-kit/
 COPY apps/hub/src apps/hub/src
 COPY packages/model-kit/src packages/model-kit/src
-# Astro admin console: config and source (no public/ assets today).
+# Astro admin console: config, source and static assets.
 COPY apps/hub/web/astro.config.mjs apps/hub/web/astro.config.mjs
 COPY apps/hub/web/tsconfig.json apps/hub/web/tsconfig.json
 COPY apps/hub/web/src apps/hub/web/src
+# Astro copies public/ into dist/ verbatim. Without this line the tab icon
+# exists in the repo and never reaches the image — which is how web-guard's
+# `/favicon` allowlist came to guard nothing at all.
+COPY apps/hub/web/public apps/hub/web/public
 RUN npm run build
 
 # ---- runner: production dependencies only, non-root ----
